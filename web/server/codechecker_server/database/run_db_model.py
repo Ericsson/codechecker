@@ -180,7 +180,6 @@ class Run(Base):
         if self.duration == -1:
             self.duration = ceil((datetime.now() - self.date).total_seconds())
 
-
 class RunLock(Base):
     """
     Represents a lock record for a particular run name, constituting that the
@@ -692,8 +691,6 @@ class FilterPreset(Base):
     def __init__(self, preset_name, report_filter):
         self.preset_name = preset_name
         self.report_filter = report_filter
-
-
 class RunLabel(Base):
     __tablename__ = 'run_labels'
 
@@ -704,7 +701,7 @@ class RunLabel(Base):
     label_name = Column(String, nullable=False, unique=True, index=True)
     description = Column(String, nullable=True)
 
-    def __init__(self, label_name: str, description: str | None):
+    def __init__(self, label_name, description=None):
         self.label_name = label_name
         self.description = description
 
@@ -723,6 +720,6 @@ class RunToRunLabel(Base):
         primary_key=True
     )
 
-    def __init__(self, run_id: int, run_label_id: int):
+    def __init__(self, run_id, run_label_id):
         self.run_id = run_id
         self.run_label_id = run_label_id
