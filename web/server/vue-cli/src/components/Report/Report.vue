@@ -476,10 +476,10 @@ watch(enableBlameView, async () => {
   await nextTick();
   addArrowLines();
 
+  const _step = props.treeItem.step;
   jumpTo(
-    props.treeItem.step?.startLine.toNumber() ||
-      props.treeItem.report.line.toNumber(),
-    0
+    _step?.startLine.toNumber() || props.treeItem.report.line.toNumber(),
+    _step ? _step.startCol : props.treeItem.report.column
   );
 });
 
@@ -510,6 +510,7 @@ class AdvancedLineWidget extends WidgetType {
     this.data = data;
     this.appContext = appContext;
     this.container = null;
+    this.content = null;
   }
 
   eq(other) {
@@ -520,21 +521,37 @@ class AdvancedLineWidget extends WidgetType {
   }
 
   toDOM() {
+    // The message is placed under the reported column by a spacer. The
+    // spacer can shrink, so if the report is at the end of a long line the
+    // message is moved to the left to fit into the editor, instead of making
+    // the editor wider and adding a second horizontal scroll bar.
     this.container = document.createElement("div");
+    this.container.className = "report-step-widget";
     this.container.style.userSelect = "text";
-    const vnode = h(ReportStepMessage, this.data);
+
+    const spacer = document.createElement("div");
+    spacer.className = "report-step-widget-spacer";
+    spacer.style.flexBasis = this.data.marginLeft || "0px";
+
+    this.content = document.createElement("div");
+    this.content.className = "report-step-widget-content";
+
+    this.container.append(spacer, this.content);
+
+    const vnode = h(ReportStepMessage, { ...this.data, marginLeft: "" });
     vnode.appContext = this.appContext;
 
-    render(vnode, this.container);
+    render(vnode, this.content);
 
     return this.container;
   }
 
   destroy() {
-    if (this.container) {
-      render(null, this.container);
-      this.container = null;
+    if (this.content) {
+      render(null, this.content);
+      this.content = null;
     }
+    this.container = null;
   }
 
   ignoreEvent() {
@@ -587,7 +604,8 @@ onMounted(() => {
     loadReportStep(report.value, {
       stepId: attrs.$id,
       fileId: attrs.fileId,
-      startLine: attrs.startLine
+      startLine: attrs.startLine,
+      startCol: attrs.startCol
     });
   });
 
@@ -595,7 +613,8 @@ onMounted(() => {
     loadReportStep(report.value, {
       stepId: attrs.$id,
       fileId: attrs.fileId,
-      startLine: attrs.startLine
+      startLine: attrs.startLine,
+      startCol: attrs.startCol
     });
   });
 
@@ -639,7 +658,9 @@ function updateCommentCount(report) {
     }));
 }
 
-async function loadReportStep(_report, { stepId, fileId, startLine }) {
+async function loadReportStep(
+  _report, { stepId, fileId, startLine, startCol }
+) {
   if (!report.value ||
       !report.value.reportId.equals(_report.reportId) ||
       !sourceFile.value ||
@@ -652,7 +673,7 @@ async function loadReportStep(_report, { stepId, fileId, startLine }) {
   }
 
   const _line = startLine.toNumber();
-  jumpTo(_line, 0);
+  jumpTo(_line, startCol);
   highlightReportStep(stepId);
 
   loading.value = false;
@@ -668,7 +689,7 @@ async function loadReport(_report) {
   await drawBugPath();
 
   const _line = _report.line.toNumber();
-  jumpTo(_line, 0);
+  jumpTo(_line, _report.column);
   highlightReport(_report);
 
   loading.value = false;
@@ -1043,11 +1064,24 @@ function highlightRange(_from, _to) {
     });
 }
 
+/**
+ * Move the cursor to the given position and scroll it into view, both
+ * vertically and horizontally, so that reports which are located far to the
+ * right in a long line are visible without manual scrolling.
+ *
+ * @param line 1-based line number.
+ * @param column 1-based column number as stored in the reports (may be an
+ *        Int64 object). Values out of the line's range are clamped.
+ */
 function jumpTo(line, column) {
-  const position = getDocLine(line).line.from + column;
+  const docLine = getDocLine(line).line;
+  const offset = Math.min(
+    Math.max((Number(column) || 1) - 1, 0), docLine.length);
+  const position = docLine.from + offset;
+
   editor.value.dispatch({
     selection: { anchor: position },
-    effects: EditorView.scrollIntoView(position, { y: "center" })
+    effects: EditorView.scrollIntoView(position, { y: "center", x: "center" })
   });
 }
 
@@ -1134,6 +1168,31 @@ function truncate(text, length) {
 
 .checker-step {
   background-color: #eeb;
+}
+
+// Report step messages in the source code viewer (see AdvancedLineWidget).
+.report-step-widget {
+  display: flex;
+  // The width of the message must not change the width of the editor
+  // content, otherwise a long message at the end of a long line would make
+  // the editor wider than the source code.
+  contain: inline-size;
+
+  .report-step-widget-spacer {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  // Same width as the message had before (max-width of .report-step-msg),
+  // but never wider than the editor.
+  .report-step-widget-content {
+    flex: 0 0 auto;
+    width: min(640px, 100%);
+
+    .report-step-msg {
+      max-width: 100%;
+    }
+  }
 }
 
 .blame-gutter {
