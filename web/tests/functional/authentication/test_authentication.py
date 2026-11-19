@@ -13,6 +13,7 @@ Authentication tests.
 
 import json
 import os
+import re
 import subprocess
 import unittest
 import requests
@@ -744,6 +745,38 @@ class DictAuth(unittest.TestCase):
             errors="ignore")
 
         cred_manager.save_token(host, port, session_token, True)
+
+    def test_personal_access_token_dates_have_offset(self):
+        """
+        The dates of personal access tokens are sent with microseconds and an
+        explicit UTC offset, like every other date in the API.
+        """
+        api_date = re.compile(
+            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$')
+
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token='_PROHIBIT')
+        session_token = auth_client.performLogin("Username:Password",
+                                                 "cc:test")
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token=session_token)
+        token = auth_client.newPersonalAccessToken(
+            "offset_token", "Token date test", 1)
+        try:
+            self.assertRegex(token.lastAccess, api_date)
+            self.assertRegex(token.expiration, api_date)
+
+            tokens = [t for t in auth_client.getPersonalAccessTokens()
+                      if t.name == "offset_token"]
+            self.assertEqual(len(tokens), 1)
+            self.assertRegex(tokens[0].lastAccess, api_date)
+            self.assertRegex(tokens[0].expiration, api_date)
+
+            # The deprecated API lists the same tokens.
+            for t in auth_client.getTokens():
+                self.assertRegex(t.lastAccess, api_date)
+        finally:
+            auth_client.removePersonalAccessToken("offset_token")
 
     def test_config_failed_auth_message_showing_in_cli(self):
         """

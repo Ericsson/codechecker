@@ -43,6 +43,8 @@ from ..server import permissions
 from ..session_manager import (SessionManager, generate_session_token,
                                _Session)
 
+from .common import datetime_to_api_str
+
 
 LOG = get_logger('server')
 
@@ -775,7 +777,7 @@ class ThriftAuthHandler:
                 result.append(SessionTokenData(
                     "",
                     t.description,
-                    str(t.last_access)
+                    datetime_to_api_str(t.last_access)
                 ))
 
             return result
@@ -840,8 +842,8 @@ class ThriftAuthHandler:
                 token,
                 name,
                 description,
-                str(access_token.last_access),
-                str(access_token.expiration))
+                datetime_to_api_str(access_token.last_access),
+                datetime_to_api_str(access_token.expiration))
 
     @timeit
     def removePersonalAccessToken(self, name):
@@ -883,8 +885,8 @@ class ThriftAuthHandler:
                     "",
                     t.token_name,
                     t.description,
-                    str(t.last_access),
-                    str(t.expiration)
+                    datetime_to_api_str(t.last_access),
+                    datetime_to_api_str(t.expiration)
                 ))
 
             return result
