@@ -7,6 +7,7 @@ mkdocs~=1.0
 coverage~=7.17
 
 -r ../../requirements.txt
+-r ../ai/requirements.txt
 
 # publish packages to pypi
 twine
