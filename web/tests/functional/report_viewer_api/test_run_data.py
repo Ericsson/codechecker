@@ -11,7 +11,7 @@ Analysis run related tests.
 """
 
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import unittest
@@ -177,17 +177,24 @@ class TestRunData(unittest.TestCase):
 
     def test_dates_have_timezone_offset(self):
         """
-        Dates are sent with microseconds and an explicit UTC offset, so the
-        client can tell which timezone they are in.
+        Dates are stored in UTC and sent with microseconds and an explicit
+        UTC offset, so the client can tell which timezone they are in. The
+        test server runs in a timezone that is not UTC.
         """
         api_date = re.compile(
-            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$')
+            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}\+00:00$')
 
         runs = self.__get_runs()
         self.assertNotEqual(len(runs), 0)
         run_ids = [run.runId for run in runs]
+        now = datetime.now(timezone.utc)
         for run in runs:
             self.assertRegex(run.runDate, api_date)
+            # The runs were stored while the tests were set up. A local time
+            # labelled as UTC would be in the future.
+            run_date = datetime.fromisoformat(run.runDate)
+            self.assertLessEqual(run_date, now + timedelta(minutes=1))
+            self.assertGreater(run_date, now - timedelta(hours=6))
 
         history = self._cc_client.getRunHistory(
             run_ids, MAX_QUERY_SIZE, 0, None)

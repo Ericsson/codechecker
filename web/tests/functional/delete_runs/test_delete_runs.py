@@ -21,6 +21,7 @@ import subprocess
 import unittest
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from libtest import codechecker
 from libtest import env
@@ -251,7 +252,10 @@ class TestCmdLineDeletion(unittest.TestCase):
                     0,
                     None) if run.name == run2_name][0]
 
-        date_run2 = datetime.fromisoformat(run2.runDate)
+        # The command line takes local times in the timezone of the
+        # CodeChecker process, while the API sends dates in UTC.
+        date_run2 = datetime.fromisoformat(run2.runDate) \
+            .astimezone(ZoneInfo(check_env['TZ']))
         date_run2 = \
             str(date_run2.year) + ':' + \
             str(date_run2.month) + ':' + \

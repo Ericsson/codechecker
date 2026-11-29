@@ -32,6 +32,7 @@ from .database.config_db_model import OAuthToken
 from .database.config_db_model import PersonalAccessToken
 from .database.config_db_model import SystemPermission
 from .database import db_cleanup
+from .database.datetime_utils import utc_now
 from .permissions import SUPERUSER
 
 import codechecker_api.python.shared as codechecker_api_shared
@@ -101,7 +102,7 @@ class _Session:
         self.refresh_time = refresh_time if refresh_time else None
         self.__root = is_root
         self.__database = database
-        self.last_access = last_access if last_access else datetime.now()
+        self.last_access = last_access if last_access else utc_now()
 
     def get_access_token(self):
         return self.oauth_access_token
@@ -120,7 +121,7 @@ class _Session:
         if not self.refresh_time:
             return True
 
-        return (datetime.now() - self.last_access).total_seconds() > \
+        return (utc_now() - self.last_access).total_seconds() > \
             self.refresh_time
 
     @property
@@ -130,7 +131,7 @@ class _Session:
         lifetime.
         """
 
-        return (datetime.now() - self.last_access).total_seconds() <= \
+        return (utc_now() - self.last_access).total_seconds() <= \
             self.session_lifetime
 
     def revalidate(self) -> bool:
@@ -176,7 +177,7 @@ class _Session:
                 # copy is no longer valid.
                 return False
 
-            self.last_access = datetime.now()
+            self.last_access = utc_now()
 
             # Only write the timestamp back to the database if no other
             # worker process refreshed it recently, to avoid redundant
@@ -665,7 +666,7 @@ class SessionManager:
             if not personal_access_token:
                 return False
 
-            if personal_access_token.expiration < datetime.now():
+            if personal_access_token.expiration < utc_now():
                 LOG.info("User '%s' tried to login with an expired "
                          "Personal Access Token.",
                          personal_access_token.user_name)
@@ -680,7 +681,7 @@ class SessionManager:
 
             # Update the timestamp in the database for the
             # Personal Access Token's last access.
-            personal_access_token.last_access = datetime.now()
+            personal_access_token.last_access = utc_now()
             transaction.commit()
 
             return result

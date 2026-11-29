@@ -11,6 +11,17 @@ describe("useDateUtils.js", () => {
       .toEqual("2024-01-15 12:30:00 (UTC+01:00)");
   });
 
+  test("Converts UTC strings in winter and around the DST change", () => {
+    expect(formatDateTime("2024-01-15 11:00:00.000000+00:00"))
+      .toEqual("2024-01-15 12:00:00 (UTC+01:00)");
+    // 02:30 happens twice in Budapest on 2024-10-27; the offset tells them
+    // apart.
+    expect(formatDateTime("2024-10-27 00:30:00.000000+00:00"))
+      .toEqual("2024-10-27 02:30:00 (UTC+02:00)");
+    expect(formatDateTime("2024-10-27 01:30:00.000000+00:00"))
+      .toEqual("2024-10-27 02:30:00 (UTC+01:00)");
+  });
+
   test("Treats offset-less strings from older servers as local", () => {
     expect(formatDateTime("2024-07-01 12:00:00.123456"))
       .toEqual("2024-07-01 12:00:00 (UTC+02:00)");

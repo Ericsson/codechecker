@@ -11,7 +11,7 @@
 Report exporting and importing tests
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import shutil
@@ -288,18 +288,21 @@ class TestExport(unittest.TestCase):
 
         before = self._cc_client.exportData(run_filter)
 
-        def to_utc(date_str):
+        other_offset = timezone(timedelta(hours=5, minutes=30))
+
+        def to_other_offset(date_str):
             return datetime.fromisoformat(date_str) \
-                .astimezone(timezone.utc) \
+                .astimezone(other_offset) \
                 .isoformat(sep=' ', timespec='microseconds')
 
-        # Import the same data again with every date written in UTC.
+        # Import the same data again with every date written with an offset
+        # other than the server's.
         to_import = self._cc_client.exportData(run_filter)
         comments = to_import.comments[bug.bugHash]
         review = to_import.reviewData[bug.bugHash]
         for c in comments:
-            c.createdAt = to_utc(c.createdAt)
-        review.date = to_utc(review.date)
+            c.createdAt = to_other_offset(c.createdAt)
+        review.date = to_other_offset(review.date)
         self.assertTrue(self._cc_client.importData(
             ExportData(comments={bug.bugHash: comments},
                        reviewData={bug.bugHash: review})))

@@ -16,12 +16,11 @@ import os
 import re
 import shlex
 import stat
-import time
 import zlib
 
 from copy import deepcopy
 from collections import OrderedDict, defaultdict, namedtuple
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Collection
 
 import sqlalchemy
@@ -63,6 +62,8 @@ from .. import permissions
 from ..database import db_cleanup
 from ..database.config_db_model import Product
 from ..database.database import conv, DBSession, escape_like
+from ..database.datetime_utils import utc_from_timestamp, utc_now, \
+    utc_to_timestamp
 from ..database.run_db_model import \
     AnalysisInfo, AnalysisInfoFile, \
     AnalyzerStatistic, \
@@ -368,32 +369,32 @@ def process_report_filter(
             AND.append(or_(*OR))
 
     if report_filter.firstDetectionDate is not None:
-        date = datetime.fromtimestamp(report_filter.firstDetectionDate)
+        date = utc_from_timestamp(report_filter.firstDetectionDate)
         AND.append(Report.detected_at >= date)
 
     if report_filter.fixDate is not None:
-        date = datetime.fromtimestamp(report_filter.fixDate)
+        date = utc_from_timestamp(report_filter.fixDate)
         AND.append(Report.detected_at < date)
 
     if report_filter.date:
         detected_at = report_filter.date.detected
         if detected_at:
             if detected_at.before:
-                detected_before = datetime.fromtimestamp(detected_at.before)
+                detected_before = utc_from_timestamp(detected_at.before)
                 AND.append(Report.detected_at <= detected_before)
 
             if detected_at.after:
-                detected_after = datetime.fromtimestamp(detected_at.after)
+                detected_after = utc_from_timestamp(detected_at.after)
                 AND.append(Report.detected_at >= detected_after)
 
         fixed_at = report_filter.date.fixed
         if fixed_at:
             if fixed_at.before:
-                fixed_before = datetime.fromtimestamp(fixed_at.before)
+                fixed_before = utc_from_timestamp(fixed_at.before)
                 AND.append(Report.fixed_at <= fixed_before)
 
             if fixed_at.after:
-                fixed_after = datetime.fromtimestamp(fixed_at.after)
+                fixed_after = utc_from_timestamp(fixed_at.after)
                 AND.append(Report.fixed_at >= fixed_after)
 
     if report_filter.runHistoryTag:
@@ -693,7 +694,7 @@ def get_diff_bug_id_query(session, run_ids, tag_ids, open_reports_date):
             .filter(get_open_reports_date_filter_query())
 
     if open_reports_date:
-        date = datetime.fromtimestamp(open_reports_date)
+        date = utc_from_timestamp(open_reports_date)
 
         q = q.filter(get_open_reports_date_filter_query(Report, date))
 
@@ -712,7 +713,7 @@ def get_diff_bug_id_filter(run_ids, tag_ids, open_reports_date):
         AND.append(get_open_reports_date_filter_query())
 
     if open_reports_date:
-        date = datetime.fromtimestamp(open_reports_date)
+        date = utc_from_timestamp(open_reports_date)
         AND.append(get_open_reports_date_filter_query(Report, date))
 
     return and_(*AND)
@@ -819,11 +820,11 @@ def process_run_history_filter(query, run_ids, run_history_filter):
         stored = run_history_filter.stored
         if stored:
             if stored.before:
-                stored_before = datetime.fromtimestamp(stored.before)
+                stored_before = utc_from_timestamp(stored.before)
                 query = query.filter(RunHistory.time <= stored_before)
 
             if stored.after:
-                stored_after = datetime.fromtimestamp(stored.after)
+                stored_after = utc_from_timestamp(stored.after)
                 query = query.filter(RunHistory.time >= stored_after)
 
     return query
@@ -848,11 +849,11 @@ def process_run_filter(session, query, run_filter):
             query = query.filter(or_(*OR))
 
     if run_filter.beforeTime:
-        date = datetime.fromtimestamp(run_filter.beforeTime)
+        date = utc_from_timestamp(run_filter.beforeTime)
         query = query.filter(Run.date < date)
 
     if run_filter.afterTime:
-        date = datetime.fromtimestamp(run_filter.afterTime)
+        date = utc_from_timestamp(run_filter.afterTime)
         query = query.filter(Run.date > date)
 
     if run_filter.beforeRun:
@@ -1122,7 +1123,7 @@ def check_remove_runs_lock(session, run_ids):
     expired yet. If so, the run cannot be deleted, as someone is assumed to
     be storing into it.
     """
-    locks_expired_at = datetime.now() - timedelta(
+    locks_expired_at = utc_now() - timedelta(
         seconds=db_cleanup.RUN_LOCK_TIMEOUT_IN_DATABASE)
 
     run_locks = session.query(RunLock.name) \
@@ -1513,7 +1514,7 @@ class ThriftRequestHandler:
                        user,
                        message.encode('utf-8'),
                        kind,
-                       date or datetime.now())
+                       date or utc_now())
 
     @timeit
     def getRunData(self, run_filter, limit, offset, sort_mode):
@@ -2678,7 +2679,7 @@ class ThriftRequestHandler:
         review_status.status = new_status
         review_status.author = new_user
         review_status.message = new_message
-        review_status.date = date or datetime.now()
+        review_status.date = date or utc_now()
         session.add(review_status)
 
         # Create a system comment if the review status or the message
@@ -2782,7 +2783,7 @@ class ThriftRequestHandler:
                             "false_positive", "intentional"]:
                         session.query(Report).filter(
                             Report.id == report_id).update(
-                                {"fixed_at": datetime.now()})
+                                {"fixed_at": utc_now()})
                 elif report.detection_status in [
                     "unresolved", "new", "reopened"]\
                     and report.review_status in [
@@ -2794,7 +2795,7 @@ class ThriftRequestHandler:
                         'review_status': review_status_str(status),
                         'review_status_author': self._get_username(),
                         'review_status_message': bytes(message, 'utf-8'),
-                        'review_status_date': datetime.now()
+                        'review_status_date': utc_now()
                         })
             else:
                 raise codechecker_api_shared.ttypes.RequestFailed(
@@ -4735,7 +4736,7 @@ class ThriftRequestHandler:
             cleanup_plan = CleanupPlan(name)
             cleanup_plan.description = description
             cleanup_plan.due_date = \
-                datetime.fromtimestamp(dueDate) if dueDate else None
+                utc_from_timestamp(dueDate) if dueDate else None
 
             session.add(cleanup_plan)
             session.commit()
@@ -4755,7 +4756,7 @@ class ThriftRequestHandler:
             cleanup_plan.name = name
             cleanup_plan.description = description
             cleanup_plan.due_date = \
-                datetime.fromtimestamp(dueDate) if dueDate else None
+                utc_from_timestamp(dueDate) if dueDate else None
 
             session.add(cleanup_plan)
             session.commit()
@@ -4798,10 +4799,8 @@ class ThriftRequestHandler:
                 id=cp.id,
                 name=cp.name,
                 description=cp.description,
-                dueDate=int(time.mktime(
-                    cp.due_date.timetuple())) if cp.due_date else None,
-                closedAt=int(time.mktime(
-                    cp.closed_at.timetuple())) if cp.closed_at else None,
+                dueDate=utc_to_timestamp(cp.due_date),
+                closedAt=utc_to_timestamp(cp.closed_at),
                 reportHashes=cleanup_plan_hashes[cp.id]) for cp in q]
 
     @exc_to_thrift_reqfail
@@ -4828,7 +4827,7 @@ class ThriftRequestHandler:
         with DBSession(self._Session) as session:
             cleanup_plan = get_cleanup_plan(session, cleanup_plan_id)
 
-            cleanup_plan.closed_at = datetime.now()
+            cleanup_plan.closed_at = utc_now()
             session.add(cleanup_plan)
             session.commit()
 

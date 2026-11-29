@@ -46,6 +46,7 @@ from codechecker_report_converter.report.hash import get_report_path_hash
 from ..database import db_cleanup
 from ..database.config_db_model import Product
 from ..database.database import DBSession
+from ..database.datetime_utils import utc_now
 from ..database.run_db_model import \
     AnalysisInfo, AnalysisInfoFile, AnalyzerStatistic, \
     ReportPathData, ReportPathDataFile, \
@@ -1161,7 +1162,7 @@ class MassStoreRun:
 
         elif run:
             # There is already a run, update the results.
-            run.date = datetime.now()
+            run.date = utc_now()
             run.duration = -1
             session.flush()
             run_id = run.id
@@ -1785,7 +1786,7 @@ class MassStoreRun:
                     source_root, filename_to_hash)
                 self.__add_blame_info(blame_root, filename_to_hash)
 
-            run_history_time = datetime.now()
+            run_history_time = utc_now()
 
             with StepLog(self._name, "Parse 'metadata.json's"):
                 for root_dir_path, _, _ in os.walk(report_dir):

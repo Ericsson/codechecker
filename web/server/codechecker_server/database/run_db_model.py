@@ -23,6 +23,8 @@ from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import declarative_base, relationship
 from sqlalchemy.sql.expression import true, false
 
+from .datetime_utils import utc_now
+
 CC_META = MetaData(naming_convention={
     "ix": 'ix_%(column_0_label)s',
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -173,12 +175,12 @@ class Run(Base):
                         default=True)
 
     def __init__(self, name, version):
-        self.date, self.name, self.version = datetime.now(), name, version
+        self.date, self.name, self.version = utc_now(), name, version
         self.duration = -1
 
     def mark_finished(self):
         if self.duration == -1:
-            self.duration = ceil((datetime.now() - self.date).total_seconds())
+            self.duration = ceil((utc_now() - self.date).total_seconds())
 
 
 class RunLock(Base):
@@ -197,12 +199,12 @@ class RunLock(Base):
     def __init__(self, run_name, username=None):
         """Create a new lock for the given run name."""
         self.name = run_name
-        self.locked_at = datetime.now()
+        self.locked_at = utc_now()
         self.username = username
 
     def touch(self):
         """Update the lock's timestamp to be the current one."""
-        self.locked_at = datetime.now()
+        self.locked_at = utc_now()
 
     def when_expires(self, grace_seconds):
         """Calculates when the current lock will expire assuming the
@@ -213,7 +215,7 @@ class RunLock(Base):
     def has_expired(self, grace_seconds):
         """Returns if the lock has expired, i.e. since the last touch()
         or creation, grace_seconds number of seconds has passed."""
-        return datetime.now() > self.when_expires(grace_seconds)
+        return utc_now() > self.when_expires(grace_seconds)
 
 
 class AnalyzerStatistic(Base):
