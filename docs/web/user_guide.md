@@ -433,6 +433,29 @@ Database management arguments.:
                         backup of the product databases.
 ```
 
+##### Dates are converted to UTC
+
+The server stores dates in UTC. Older versions stored them in the server's
+local timezone, so the schema upgrade converts the existing dates of the
+configuration database and of every product database to UTC. It uses the
+UTC offset that applied at each date, so dates on both sides of a daylight
+saving time change are converted correctly. Local times that happened twice
+because the clocks went back are assumed to be the first occurrence.
+
+The conversion assumes that the dates were stored in the timezone of the
+process that runs the upgrade (the `TZ` environment variable or the system
+timezone). If the upgrade runs in a different timezone, e.g. in a container
+that uses UTC, set `CC_DB_SOURCE_TIMEZONE` to the timezone of the server that
+stored the data:
+
+```sh
+CC_DB_SOURCE_TIMEZONE=Europe/Budapest CodeChecker server --db-upgrade-schema all ...
+```
+
+Every table is converted by a single `UPDATE` statement. On large PostgreSQL
+databases, run `VACUUM ANALYZE` afterwards to reclaim the space of the old
+row versions.
+
 
 ### `store`
 
