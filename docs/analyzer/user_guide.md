@@ -2498,7 +2498,6 @@ respect to the environment CodeChecker is run in).
 
 ```
 usage: CodeChecker analyzers [-h] [--all] [--details]
-                             [--dump-config {clang-tidy,clangsa}]
                              [--analyzer-config {clang-tidy,clangsa}]
                              [-o {rows,table,csv,json}]
                              [--verbose {info,debug_analyzer,debug}]
@@ -2512,16 +2511,6 @@ optional arguments:
                         ones.
   --details             Show details about the analyzers, not just their
                         names.
-  --dump-config {clang-tidy,clangsa}
-                        Dump the available checker options for the given
-                        analyzer to the standard output. Currently only clang-
-                        tidy supports this option. The output can be
-                        redirected to a file named .clang-tidy. If this file
-                        is placed to the project directory then the options
-                        are applied to the files under that directory. This
-                        config file can also be provided via 'CodeChecker
-                        analyze' and 'CodeChecker check' commands. (default:
-                        None)
   --analyzer-config {clang-tidy,clangsa}
                         Show analyzer configuration options. These can be
                         given to 'CodeChecker analyze --analyzer-config'.
