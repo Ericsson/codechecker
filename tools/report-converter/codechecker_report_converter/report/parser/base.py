@@ -75,6 +75,13 @@ class AnalyzerInfo:
         self.name = name
 
 
+class AnalyzerResultFileError(Exception):
+    """
+    Raised when an analyzer result file is invalid, so its reports can not
+    be read.
+    """
+
+
 class BaseParser(metaclass=ABCMeta):
     """ Base class to manage analyzer result file. """
     def __init__(
@@ -84,6 +91,10 @@ class BaseParser(metaclass=ABCMeta):
     ):
         self._checker_labels = checker_labels
         self._file_cache = file_cache if file_cache is not None else {}
+
+        # Set to True by get_reports() if the analyzer result file could not
+        # be parsed. In this case the returned report list can be incomplete.
+        self.had_error = False
 
     def get_severity(self, checker_name: str) -> str | None:
         """ Get severity levels for the given checker name. """

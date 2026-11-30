@@ -33,6 +33,8 @@ from copy import deepcopy
 
 from codechecker_report_converter.report import BugPathEvent, \
     BugPathPosition, File, Range, Report, report_file
+from codechecker_report_converter.report.parser.base import \
+    AnalyzerResultFileError
 from codechecker_report_converter.report.reports import \
     get_mentioned_original_files
 
@@ -156,6 +158,38 @@ class PlistParserTestCase(unittest.TestCase):
             self.__plist_test_files, 'clang-3.7-noerror.plist')
         reports = report_file.get_reports(no_bug_plist)
         self.assertEqual(reports, [])
+
+        reports = report_file.get_reports(no_bug_plist, raise_on_error=True)
+        self.assertEqual(reports, [])
+
+    def test_no_files_section(self):
+        """
+        Plist file with diagnostics but without a 'files' section. The
+        reports can not be shown or stored, so the file is invalid.
+        """
+        no_files_plist = os.path.join(
+            self.__plist_test_files, 'no_files_section.plist')
+
+        reports = report_file.get_reports(no_files_plist)
+        self.assertEqual(reports, [])
+
+        with self.assertRaises(AnalyzerResultFileError):
+            report_file.get_reports(no_files_plist, raise_on_error=True)
+
+    def test_empty_file_raise_on_error(self):
+        """An empty file is not a valid plist file."""
+        empty_plist = os.path.join(self.__plist_test_files, 'empty_file.plist')
+
+        with self.assertRaises(AnalyzerResultFileError):
+            report_file.get_reports(empty_plist, raise_on_error=True)
+
+    def test_valid_file_raise_on_error(self):
+        """No error is raised for a valid plist file."""
+        clang40_plist = os.path.join(
+            self.__plist_test_files, 'clang-4.0.plist')
+
+        reports = report_file.get_reports(clang40_plist, raise_on_error=True)
+        self.assertEqual(len(reports), 3)
 
     def test_clang37_plist(self):
         """
