@@ -38,7 +38,7 @@ from codechecker_api.python.DBAccess_v6.ttypes import \
     CheckerCount, CheckerStatusVerificationDetail, Commit, CommitAuthor, \
     CommentData, \
     DetectionStatus, DiffType, \
-    Encoding, ExportData, \
+    Encoding, ExportData, Guideline, \
     Order, \
     ReportData, ReportDetails, ReportStatus, ReviewData, ReviewStatusRule, \
     ReviewStatusRuleFilter, ReviewStatusRuleSortMode, \
@@ -3343,9 +3343,18 @@ class ThriftRequestHandler:
     @exc_to_thrift_reqfail
     @timeit
     def getCheckerStatusVerificationDetails(self, run_ids, report_filter):
-        self.__require_view()
-
         # Queries for all checkers available in CodeChecker
+        self.__require_view()
+        return self._getCheckerStatus(run_ids, report_filter)
+
+    # For a list of chekers defined in the checker_set
+    # returns in which runs (filtered by run_ids and the report_filter)
+    # the checker was enabled
+    # and the number of outstanding and closed reports
+
+    def _getCheckerStatus(self, run_ids, report_filter, checker_set=None):
+        if checker_set:
+            LOG.info(checker_set)
         with DBSession(self._Session) as session:
             max_run_histories = session.query(
                 RunHistory.run_id,
@@ -3362,6 +3371,8 @@ class ThriftRequestHandler:
                     Checker.analyzer_name
                 )
                 .select_from(Checker)
+                .filter(Checker.checker_name.in_(checker_set)
+                        if checker_set else True)
             )
 
             checker_stats = {}
@@ -3378,6 +3389,7 @@ class ThriftRequestHandler:
                     outstanding=0
                 )
                 checker_stats[checker_id] = checker_stat
+
 
             # Queries if the checkers were enabled/disabled in the
             # selected runs. With older CodeChecker clients, the
@@ -3399,6 +3411,8 @@ class ThriftRequestHandler:
                 )
                 .select_from(Run)
                 .join(RunHistory, (RunHistory.run_id == Run.id))
+                .filter(Checker.checker_name.in_(checker_set)
+                        if checker_set else True)
                 .filter(
                     RunHistory.id
                     == max_run_histories.subquery()
@@ -3452,6 +3466,8 @@ class ThriftRequestHandler:
                 )
                 .join(Checker,
                       Report.checker_id == Checker.id)
+                .filter(Checker.checker_name.in_(checker_set)
+                        if checker_set else True)
                 .filter(
                     Report.run_id.in_(run_ids)
                     if run_ids else True)
@@ -3468,6 +3484,33 @@ class ThriftRequestHandler:
                         report_count
 
         return checker_stats
+
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def getGuidelineStatistics(self, guideline, run_ids, report_filter):
+        self.__require_view()
+        ret = {}
+        g = Guideline(guidelineName=guideline)
+        guideline_rule = self.getGuidelineRules([g])
+        rules = guideline_rule[guideline]
+        checker_set = set()
+        for rule in rules:
+            checker_set.update(rule.checkers)
+        checker_status = self._getCheckerStatus(
+            run_ids, report_filter, checker_set)
+        status_by_name = {}
+        for _, status in checker_status.items():
+            status_by_name[status.checkerName] = status
+        for rule in rules:
+            cstatus_list = []
+            for checker_name in rule.checkers:
+                if checker_name in status_by_name:
+                    cstatus_list.append(
+                        status_by_name[checker_name])
+            ret[rule.ruleId] = cstatus_list
+        LOG.info(ret)
+        return ret
 
     @exc_to_thrift_reqfail
     @timeit
