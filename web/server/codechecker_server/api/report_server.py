@@ -4635,7 +4635,8 @@ class ThriftRequestHandler:
                     id=data.id,
                     author=data.author,
                     message=html.unescape(data.message.decode('utf-8')),
-                    createdAt=str(data.created_at),
+                    createdAt=data.created_at.strftime(
+                        '%Y-%m-%d %H:%M:%S.%f'),
                     kind=data.kind)
                 comment_data_list[report_id].append(comment_data)
 
@@ -4657,6 +4658,9 @@ class ThriftRequestHandler:
                     report.review_status_author,
                     report.review_status_date,
                     report.review_status_is_in_source)
+                if report.review_status_date:
+                    review_data.date = report.review_status_date.strftime(
+                        '%Y-%m-%d %H:%M:%S.%f')
                 review_data_list[report.bug_id] = review_data
 
         return ExportData(comments=comment_data_list,
