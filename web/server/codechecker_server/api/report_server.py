@@ -3104,14 +3104,12 @@ class ThriftRequestHandler:
 
         return labels
 
-
     @exc_to_thrift_reqfail
     @timeit
     def getGuidelineRules(
         self,
         guidelines: list[ttypes.Guideline]
     ):
-        print("getGuidelinerules called")
         """ Return the list of rules to each guideline that given. """
         self.__require_view()
 
@@ -3347,8 +3345,7 @@ class ThriftRequestHandler:
     def getCheckerStatusVerificationDetails(self, run_ids, report_filter):
         # Queries for all checkers available in CodeChecker
         self.__require_view()
-        return self._getCheckerStatus(run_ids,report_filter)
-
+        return self._getCheckerStatus(run_ids, report_filter)
 
     # For a list of chekers defined in the checker_set
     # returns in which runs (filtered by run_ids and the report_filter)
@@ -3356,8 +3353,7 @@ class ThriftRequestHandler:
     # and the number of outstanding and closed reports
 
     def _getCheckerStatus(self, run_ids, report_filter, checker_set=None):
-        LOG.info("checker set received")
-        if (checker_set):
+        if checker_set:
             LOG.info(checker_set)
         with DBSession(self._Session) as session:
             max_run_histories = session.query(
@@ -3366,7 +3362,6 @@ class ThriftRequestHandler:
             ).filter(
                 RunHistory.run_id.in_(run_ids) if run_ids else True
             ).group_by(RunHistory.run_id)
-
 
             checker_list = (
                 session.query(
@@ -3395,8 +3390,6 @@ class ThriftRequestHandler:
                 )
                 checker_stats[checker_id] = checker_stat
 
-            LOG.info("Checker_stat initialized")
-            LOG.info(checker_stats)
 
             # Queries if the checkers were enabled/disabled in the
             # selected runs. With older CodeChecker clients, the
@@ -3457,8 +3450,6 @@ class ThriftRequestHandler:
                 checker_stat.enabled = list(checker_stat.enabled)
                 checker_stat.disabled = list(checker_stat.disabled)
 
-            LOG.info("Checker_stat unknown status")
-            LOG.info(checker_stats)
             # Count the outstanding and closed reports.
             if report_filter.isUnique:
                 counter = func.count(
@@ -3495,49 +3486,31 @@ class ThriftRequestHandler:
         return checker_stats
 
 
-
-    #list<GuidelineRuleCompliance> getGuidelineStatistics(1: Guideline guideline,
-    #                                                   2: list<i64> runIds,
-    #                                                   3: ReportFilter r);
-    # struct GuidelineRuleCompliance{
-    #1: string       rule_id,       // Rule Id
-    #2: list<CheckerStatusVerificationDetail> checkers_status
-    #}
-
     @exc_to_thrift_reqfail
     @timeit
     def getGuidelineStatistics(self, guideline, run_ids, report_filter):
         self.__require_view()
-        ret={}
-        LOG.info("calling getGuidelineRules")
-        g=Guideline(guidelineName=guideline)
+        ret = {}
+        g = Guideline(guidelineName=guideline)
         guideline_rule = self.getGuidelineRules([g])
-        rules=guideline_rule[guideline]
-        print("XXX")
-        print(rules)
-        checker_set  = set()
+        rules = guideline_rule[guideline]
+        checker_set = set()
         for rule in rules:
             checker_set.update(rule.checkers)
         checker_status = self._getCheckerStatus(
             run_ids, report_filter, checker_set)
-        LOG.info("checker_status")
-        LOG.info(checker_status)
         status_by_name = {}
-        for checker_id, status in checker_status.items():
+        for _, status in checker_status.items():
             status_by_name[status.checkerName] = status
-        gRuleCompliance = []
-        LOG.info("checker status_by_name")
-        LOG.info(status_by_name)
         for rule in rules:
-            cstatus_list=[]
+            cstatus_list = []
             for checker_name in rule.checkers:
-                cstatus_list.append(
-                    status_by_name[checker_name])
-            ret[rule.ruleId]=cstatus_list
-        LOG.info("returning from getGuidelineStatistics ")
+                if checker_name in status_by_name:
+                    cstatus_list.append(
+                        status_by_name[checker_name])
+            ret[rule.ruleId] = cstatus_list
         LOG.info(ret)
         return ret
-
 
     @exc_to_thrift_reqfail
     @timeit

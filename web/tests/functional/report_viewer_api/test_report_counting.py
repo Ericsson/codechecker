@@ -802,7 +802,7 @@ class TestReportFilter(unittest.TestCase):
                     f"Checker '{detail.checkerName}' should not be "
                     f"enabled in run1 (run id {runid})")
 
-    def test_getGuidelineStatistics_details_single_run(self):
+    def test_get_guideline_statistics_details_single_run(self):
         """
         Get checker status verification details for run1 and verify
         that outstanding report counts match the expected run1_checkers.
@@ -816,13 +816,11 @@ class TestReportFilter(unittest.TestCase):
         print(guideline_stats)
         self.assertIsInstance(guideline_stats, dict)
         self.assertGreater(len(guideline_stats), 0)
-        self.assertGreater(guideline_stats["int33-c"], 0)
-        div_zero_found = False
-
-         # Build a mapping from checker name to outstanding count.
+        self.assertGreater(len(guideline_stats["int33-c"]), 0)
+        # Build a mapping from checker name to outstanding count.
         status_by_name = {
             status.checkerName: status
-            for status in guideline_stats["int33-c"].values()
+            for status in guideline_stats["int33-c"]
         }
-        self.assertTrue("core.DivdeZero" in status_by_name,
-                        "Core.DivideZero should be associated to int33-c")
+        self.assertTrue("core.DivideZero" in status_by_name,
+                        "core.DivideZero should be associated to int33-c")
