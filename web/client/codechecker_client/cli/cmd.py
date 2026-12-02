@@ -1116,7 +1116,8 @@ def __register_login(parser):
                         metavar='USERNAME',
                         nargs='?',
                         default=getpass.getuser(),
-                        help="The username to authenticate with.")
+                        help="The username to authenticate with. It cannot "
+                             "contain ':'.")
 
     parser.add_argument('-d', '--deactivate', '--logout',
                         dest="logout",

@@ -96,6 +96,11 @@ def login_user(protocol, host, port, username, login=False):
             LOG.info("Successfully logged out.")
         return
 
+    if username and ':' in username:
+        LOG.error("Invalid user name '%s': user names cannot contain ':'!",
+                  username)
+        sys.exit(1)
+
     auth_client = setup_auth_client(protocol, host, port)
 
     try:
@@ -114,7 +119,6 @@ def login_user(protocol, host, port, username, login=False):
     if 'Username:Password' in str(methods):
         # Try to use a previously saved credential from configuration file if
         # autologin is enabled.
-        saved_auth = None
         pwd = None
         if env.get_password_string():
             # if CC_PASSWORD env var is defined use that
@@ -123,17 +127,19 @@ def login_user(protocol, host, port, username, login=False):
                 LOG.error("Cannot login. CC_PASSWORD env var is defined,"
                           "but username is not provided!")
                 sys.exit(1)
-            saved_auth = f"{username}:{env.get_password_string()}"
+            # The variable holds only the password, use it as it is.
+            pwd = env.get_password_string()
 
-        if session.is_autologin_enabled() and not saved_auth:
+        if session.is_autologin_enabled() and not pwd:
             saved_auth = session.get_auth_string(host, port)
-
-        if saved_auth:
-            saved_username = saved_auth.split(":")[0]
-            check_preconfigured_username(saved_username, host, port)
-            if saved_username == username:
-                LOG.info("Logging in using preconfigured credentials...")
-                pwd = saved_auth.split(":")[1]
+            if saved_auth:
+                # The first ':' separates the user name from the password;
+                # every further ':' belongs to the password.
+                saved_username, saved_pwd = saved_auth.split(":", 1)
+                check_preconfigured_username(saved_username, host, port)
+                if saved_username == username:
+                    LOG.info("Logging in using preconfigured credentials...")
+                    pwd = saved_pwd
 
         if not pwd:
             LOG.info("Logging in using credentials from command line...")
@@ -176,7 +182,7 @@ def perform_auth_for_handler(auth_client, host, port, manager):
             if auto_auth_string:
                 LOG.info("Logging in using pre-configured credentials...")
 
-                username = auto_auth_string.split(':')[0]
+                username = auto_auth_string.split(':', 1)[0]
                 check_preconfigured_username(username, host, port)
 
                 LOG.debug("Trying to login as '%s' to '%s:%d'", username,

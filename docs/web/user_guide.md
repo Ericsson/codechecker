@@ -1516,7 +1516,8 @@ results. In such cases it is mandatory to authenticate to the server. This
 action is used to perform an authentication in the command-line.
 
 positional arguments:
-  USERNAME              The username to authenticate with. (default: <username>)
+  USERNAME              The username to authenticate with. It cannot contain
+                        ':'. (default: <username>)
 
 optional arguments:
   -h, --help            show this help message and exit

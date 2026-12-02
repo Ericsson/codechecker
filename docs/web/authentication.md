@@ -593,7 +593,8 @@ results. In such cases it is mandatory to authenticate to the server. This
 action is used to perform an authentication in the command-line.
 
 positional arguments:
-  USERNAME              The username to authenticate with. (default: <username>)
+  USERNAME              The username to authenticate with. It cannot contain
+                        ':'. (default: <username>)
 
 optional arguments:
   -h, --help            show this help message and exit
@@ -634,7 +635,11 @@ package to your home directory and rename it to `.codechecker.passwords.json`
 After creating the new file open `~/.codechecker.passwords.json`.
 
 The `credentials` section is used by the client to read pre-saved
-authentication data in `username:password` format.
+authentication data in `username:password` format. The first `:` separates
+the user name from the password, so user names cannot contain `:`, but
+passwords can (e.g. `"user:pa:ss"` is user `user` with password `pa:ss`).
+The `CC_PASSWORD` environment variable holds only the password, so it can
+contain `:` as well.
 
 ```json
 {
