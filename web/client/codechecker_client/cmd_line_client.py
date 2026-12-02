@@ -1212,7 +1212,7 @@ def get_diff_remote_runs(
 
     all_results = get_run_results(
         client, base_ids, constants.MAX_QUERY_SIZE, 0, sort_mode,
-        report_filter, cmp_data, True)
+        report_filter, cmp_data, True, False)
 
     reports = \
         convert_report_data_to_report(client, all_results, output_formats)
