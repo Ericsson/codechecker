@@ -433,22 +433,35 @@ def get_run_results(client,
     return all_results
 
 
-def validate_filter_values(converted_values: list[int], valid_values,
-                           value_type):
+def validate_filter_values(values: list[str] | None,
+                           valid_values: dict[str, int],
+                           value_type: str) -> bool:
     """
-    Check if the value provided by the user is a valid value.
+    Check that the values the user gave for a filter option are valid.
+
+    values: the values the user gave, e.g. ['confirmed', 'suppress'].
+        None or empty means the option was not used.
+    valid_values: the allowed names, in upper case, e.g.
+        ttypes.ReviewStatus._NAMES_TO_VALUES.
+    value_type: the name of the option, e.g. 'review_status'. It is used
+        only in the error message.
+
+    The check ignores upper and lower case. If a value is not valid, the
+    function logs the invalid values and the allowed ones, and returns
+    False. Otherwise it returns True.
     """
     # Can be None if the user provided no value to this option -- that is
     # valid.
-    if not converted_values:
+    if not values:
         return True
 
-    non_valid_values = [status for status in converted_values
-                        if valid_values.get(status, None) is None]
+    non_valid_values = [value for value in values
+                        if value.upper() not in valid_values]
 
     if non_valid_values:
         invalid_values = ','.join([x.lower() for x in non_valid_values])
-        LOG.error('Invalid %s value(s): %s', value_type, invalid_values)
+        LOG.error('Invalid --%s value(s): %s',
+                  value_type.replace('_', '-'), invalid_values)
 
         valid_values = ','.join([x.lower() for x in valid_values.keys()])
         LOG.error('Valid values are: %s', valid_values)
@@ -537,6 +550,22 @@ def parse_report_filter_offline(args):
     """
     report_filter = ttypes.ReportFilter()
 
+    enum_filters = {
+        'severity': ttypes.Severity,
+        'detection_status': ttypes.DetectionStatus,
+        'review_status': ttypes.ReviewStatus,
+        'report_status': ttypes.ReportStatus,
+    }
+
+    all_valid = True
+    for option, enum in enum_filters.items():
+        if not validate_filter_values(getattr(args, option, None),
+                                      enum._NAMES_TO_VALUES, option):
+            all_valid = False
+
+    if not all_valid:
+        sys.exit(1)
+
     if 'severity' in args:
         report_filter.severity = [
             ttypes.Severity._NAMES_TO_VALUES[x.upper()] for x in args.severity]
@@ -569,18 +598,6 @@ def parse_report_filter_offline(args):
         report_filter.bugPathLength = \
             ttypes.BugPathLengthRange(min=min_bug_path_length,
                                       max=max_bug_path_length)
-
-    values_to_check = [
-        (report_filter.severity, ttypes.Severity._VALUES_TO_NAMES, 'severity'),
-        (report_filter.detectionStatus,
-         ttypes.DetectionStatus._VALUES_TO_NAMES,
-         'detection status'),
-        (report_filter.reviewStatus, ttypes.ReviewStatus._VALUES_TO_NAMES,
-         'review status')]
-
-    if not all(valid for valid in
-               [validate_filter_values(*x) for x in values_to_check]):
-        sys.exit(1)
 
     report_filter.isUnique = getattr(args,
                                      "uniqueing",
