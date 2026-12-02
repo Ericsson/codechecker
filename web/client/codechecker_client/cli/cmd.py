@@ -523,7 +523,6 @@ def __register_results(parser):
                         dest="details",
                         action="store_true",
                         required=False,
-                        default=argparse.SUPPRESS,
                         help="Get report details for reports such "
                              "as bug path events, bug report points etc. "
                              "Detailed view contains Git information if it "
@@ -534,7 +533,6 @@ def __register_results(parser):
                         dest="extended_blame_info",
                         action="store_true",
                         required=False,
-                        default=argparse.SUPPRESS,
                         help="Add Git blame information to every path event "
                              "and execution path element (bug report "
                              "points) in the report details, not only to "
