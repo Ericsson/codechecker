@@ -166,7 +166,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useStore } from "vuex";
 import { Pane, Splitpanes } from "splitpanes";
@@ -183,6 +183,10 @@ import {
 import { FillHeight } from "@/directives";
 import { Report } from "@/components/Report";
 import { ReportTree } from "@/components/Report/ReportTree";
+import {
+  buildReportTitle,
+  usePageTitle
+} from "@/composables/usePageTitle";
 
 const vFillHeight = FillHeight;
 
@@ -196,6 +200,7 @@ const showComments = ref(true);
 const wrapMessages = ref(false);
 const reportNotFound = ref(false);
 const reviewStatus = ref(null);
+const { pageTitleDetail } = usePageTitle();
 
 const requestedDetails = computed(function() {
   return [
@@ -229,6 +234,17 @@ const reportFilter = computed(function() {
 
 const cmpData = computed(function() {
   return store.state.cmpData;
+});
+
+watch(report, _report => {
+  pageTitleDetail.value = _report
+    ? buildReportTitle(_report.checkedFile, _report.line.toNumber(),
+      _report.checkerId)
+    : null;
+});
+
+onUnmounted(function() {
+  pageTitleDetail.value = null;
 });
 
 onMounted(function() {
