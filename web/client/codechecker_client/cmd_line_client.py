@@ -1294,6 +1294,10 @@ def print_reports(
         if repo_dir:
             report.trim_path_prefixes([repo_dir])
 
+    if changed_files:
+        reports_helper.dump_changed_files(changed_files)
+        sys.exit(1)
+
     processed_file_paths = set()
     for output_format in output_formats:
         if output_format == 'plaintext':
@@ -1369,8 +1373,6 @@ def print_reports(
 
     if 'plaintext' in output_formats:
         statistics.write()
-
-    reports_helper.dump_changed_files(changed_files)
 
 
 def handle_diff_results(args):
