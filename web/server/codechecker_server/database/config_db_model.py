@@ -18,6 +18,8 @@ from sqlalchemy.sql.expression import false
 
 from ..permissions import get_permissions
 
+from .datetime_utils import utc_now
+
 CC_META = MetaData(naming_convention={
     "ix": 'ix_%(column_0_label)s',
     "uq": "uq_%(table_name)s_%(column_0_name)s",
@@ -137,7 +139,7 @@ class Session(Base):
         self.user_name = user_name
         self.groups = groups
         self.description = description
-        self.last_access = datetime.now()
+        self.last_access = utc_now()
 
 
 class PersonalAccessToken(Base):
@@ -176,7 +178,7 @@ class PersonalAccessToken(Base):
         self.token = token
         self.description = description
         self.groups = groups
-        self.creation_date = datetime.now()
+        self.creation_date = utc_now()
         self.last_access = self.creation_date
         self.expiration = self.last_access + timedelta(days=expiration)
 

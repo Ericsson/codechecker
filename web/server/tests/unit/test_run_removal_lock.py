@@ -21,7 +21,7 @@ whether the targeted run(s) were actually locked.
 """
 
 import unittest
-from datetime import datetime, timedelta
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from sqlalchemy import create_engine
@@ -33,6 +33,7 @@ from codechecker_api.python.shared.ttypes import RequestFailed
 
 from codechecker_server.api.report_server import \
     ThriftRequestHandler, check_remove_runs_lock, get_run_ids_for_filter
+from codechecker_server.database.datetime_utils import utc_now
 from codechecker_server.database.run_db_model import \
     Base, Run, RunLock
 
@@ -98,7 +99,7 @@ class RunRemovalLockTest(unittest.TestCase):
     def test_expired_lock_does_not_block_removal(self):
         stale_lock = self.session.query(RunLock) \
             .filter(RunLock.name == 'locked_run').one()
-        stale_lock.locked_at = datetime.now() - timedelta(hours=1)
+        stale_lock.locked_at = utc_now() - timedelta(hours=1)
         self.session.commit()
 
         run_filter = RunFilter(names=['locked_run'], exactMatch=True)

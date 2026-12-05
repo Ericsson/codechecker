@@ -13,13 +13,20 @@ Authentication tests.
 
 import json
 import os
+import re
 import subprocess
 import unittest
 import requests
+import sqlalchemy
 
 from codechecker_api.python.shared.ttypes import RequestFailed, Permission
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
+
+from codechecker_server.database.config_db_model import OAuthSession, \
+    OAuthToken, PersonalAccessToken
+from codechecker_server.database.database import DBSession
 from codechecker_server.session_manager \
     import SessionManager as SessMgr
 
@@ -29,6 +36,11 @@ from libtest import codechecker
 from libtest import env
 
 from . import setup_class_common, teardown_class_common
+
+
+def utc_now():
+    """ The current time as a naive UTC datetime, like database values. """
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class DictAuth(unittest.TestCase):
@@ -231,14 +243,28 @@ class DictAuth(unittest.TestCase):
         #                  "Destroyed session was " +
         #                  "reported to be still active.")
 
-    def try_login(self, provider, username, password):
+    def try_login(self, provider, username, password,
+                  state_expires_at=None):
         """
         Emulating login flow of user in CodeChecker.
+
+        If 'state_expires_at' is given, the OAuth state created for the login
+        expires then.
         """
         auth_client = env.setup_auth_client(
             self._test_workspace, session_token='_PROHIBIT')
 
         link = auth_client.createLink(provider)
+
+        if state_expires_at is not None:
+            state = parse_qs(urlparse(link).query)["state"][0]
+            session_factory = env.create_sqlalchemy_session(
+                self._test_workspace)
+            with DBSession(session_factory) as session:
+                session.query(OAuthSession) \
+                    .filter(OAuthSession.state == state) \
+                    .update({"expires_at": state_expires_at})
+                session.commit()
         data = requests.get(
             url=f"{link}&username={username}&password={password}",
             timeout=10).json()
@@ -325,9 +351,6 @@ class DictAuth(unittest.TestCase):
         Tests functionality of create_link method
         that checks if it creates unique links correctly.
         """
-
-        from urllib.parse import urlparse, parse_qs
-
         auth_client = env.setup_auth_client(
             self._test_workspace, session_token='_PROHIBIT')
         session_factory = env.create_sqlalchemy_session(self._test_workspace)
@@ -423,8 +446,7 @@ class DictAuth(unittest.TestCase):
         code_verifier_r = "54GJITG3gVBT"
         provider_r = "github"
         # creates a session that should expire on new login.
-        expires_at_r = datetime.now() \
-            - timedelta(minutes=32)
+        expires_at_r = utc_now() - timedelta(minutes=32)
 
         env.insert_oauth_session(session_alchemy=session_factory,
                                  state=state_r,
@@ -445,6 +467,70 @@ class DictAuth(unittest.TestCase):
 
         validate_removed = env.validate_oauth_session(session_factory, state_r)
         self.assertFalse(validate_removed, "old oauth session wasn't removed")
+
+    def test_oauth_state_valid_just_before_expiry(self):
+        """
+        The OAuth state is stored with a UTC expiry time. A login completed
+        just before it expires succeeds, although the server's timezone is
+        not UTC.
+        """
+        session_token = self.try_login(
+            "github", "admin_github", "admin",
+            state_expires_at=utc_now() + timedelta(seconds=30))\
+            .get('session_token', None)
+        self.assertIsNotNone(session_token,
+                             "Login before the state expired failed!")
+
+    def test_oauth_state_invalid_just_after_expiry(self):
+        """ A login completed just after the OAuth state expired fails. """
+        with self.assertRaises(RequestFailed):
+            self.try_login("github", "admin_github", "admin",
+                           state_expires_at=utc_now() - timedelta(seconds=30))
+
+    def test_oauth_unexpired_state_is_kept(self):
+        """
+        Creating a login link removes the expired OAuth states only, not the
+        ones that expire soon.
+        """
+        session_factory = env.create_sqlalchemy_session(self._test_workspace)
+
+        state = "SOONSTATE"
+        env.insert_oauth_session(
+            session_alchemy=session_factory,
+            state=state,
+            code_verifier="54GJITG3gVBT",
+            provider="github",
+            expires_at=utc_now() + timedelta(seconds=60))
+
+        auth_client = env.setup_auth_client(
+            self._test_workspace, session_token='_PROHIBIT')
+        auth_client.createLink("github")
+
+        self.assertTrue(env.validate_oauth_session(session_factory, state),
+                        "OAuth state that has not expired was removed")
+
+    def test_oauth_token_expiry_is_utc(self):
+        """
+        The expiry of the provider's access token (3600 seconds in the mock
+        server) is stored in UTC.
+        """
+        before = utc_now()
+        session = self.try_login("github", "admin_github", "admin")
+        self.assertTrue(session, "Authentication failed")
+        after = utc_now()
+
+        # Earlier logins stored the same access token, so check the token
+        # that expires last, which is the one stored by this login.
+        session_factory = env.create_sqlalchemy_session(self._test_workspace)
+        with DBSession(session_factory) as db_session:
+            expires_at = db_session.query(
+                sqlalchemy.func.max(OAuthToken.expires_at)) \
+                .filter(OAuthToken.access_token == "github1") \
+                .scalar()
+
+        self.assertIsNotNone(expires_at, "No OAuth token was stored")
+        self.assertGreaterEqual(expires_at, before + timedelta(seconds=3600))
+        self.assertLessEqual(expires_at, after + timedelta(seconds=3600))
 
     def test_oauth_wrong_callback_url_format(self):
         """
@@ -744,6 +830,88 @@ class DictAuth(unittest.TestCase):
             errors="ignore")
 
         cred_manager.save_token(host, port, session_token, True)
+
+    def test_personal_access_token_dates_have_offset(self):
+        """
+        The dates of personal access tokens are sent with microseconds and an
+        explicit UTC offset, like every other date in the API.
+        """
+        api_date = re.compile(
+            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$')
+
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token='_PROHIBIT')
+        session_token = auth_client.performLogin("Username:Password",
+                                                 "cc:test")
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token=session_token)
+        token = auth_client.newPersonalAccessToken(
+            "offset_token", "Token date test", 1)
+        try:
+            self.assertRegex(token.lastAccess, api_date)
+            self.assertRegex(token.expiration, api_date)
+
+            tokens = [t for t in auth_client.getPersonalAccessTokens()
+                      if t.name == "offset_token"]
+            self.assertEqual(len(tokens), 1)
+            self.assertRegex(tokens[0].lastAccess, api_date)
+            self.assertRegex(tokens[0].expiration, api_date)
+
+            # The deprecated API lists the same tokens.
+            for t in auth_client.getTokens():
+                self.assertRegex(t.lastAccess, api_date)
+        finally:
+            auth_client.removePersonalAccessToken("offset_token")
+
+    def test_personal_access_token_expiry(self):
+        """
+        A personal access token, whose expiration is stored in UTC, can be
+        used to log in just before it expires but not just after, although
+        the server's timezone is not UTC.
+        """
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token='_PROHIBIT')
+        session_token = auth_client.performLogin("Username:Password",
+                                                 "cc:test")
+        auth_client = env.setup_auth_client(self._test_workspace,
+                                            session_token=session_token)
+        token = auth_client.newPersonalAccessToken(
+            "expiry_token", "Token expiry test", 1)
+
+        session_factory = env.create_sqlalchemy_session(self._test_workspace)
+
+        def set_expiration(expiration):
+            with DBSession(session_factory) as session:
+                session.query(PersonalAccessToken) \
+                    .filter(PersonalAccessToken.token == token.token) \
+                    .update({"expiration": expiration})
+                session.commit()
+
+        def login():
+            client = env.setup_auth_client(self._test_workspace,
+                                           session_token='_PROHIBIT')
+            return client.performLogin("Username:Password",
+                                       f"cc:{token.token}")
+
+        try:
+            # A new token expires 1 day after it was created, in UTC.
+            with DBSession(session_factory) as session:
+                stored = session.query(PersonalAccessToken) \
+                    .filter(PersonalAccessToken.token == token.token).one()
+                self.assertAlmostEqual(stored.creation_date, utc_now(),
+                                       delta=timedelta(minutes=1))
+                self.assertEqual(stored.expiration,
+                                 stored.creation_date + timedelta(days=1))
+
+            set_expiration(utc_now() + timedelta(seconds=30))
+            self.assertIsNotNone(login(),
+                                 "Token was rejected before it expired!")
+
+            set_expiration(utc_now() - timedelta(seconds=30))
+            with self.assertRaises(RequestFailed):
+                login()
+        finally:
+            auth_client.removePersonalAccessToken("expiry_token")
 
     def test_config_failed_auth_message_showing_in_cli(self):
         """
