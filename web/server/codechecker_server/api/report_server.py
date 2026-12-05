@@ -47,7 +47,7 @@ from codechecker_api.python.DBAccess_v6.ttypes import \
     ReviewStatus as API_ReviewStatus, \
     SourceComponentData, SourceFileData, SortMode, SortType, \
     SubmittedRunOptions, \
-    AIConfidence, AIExplanation, AIModel, AIVerdict, ExtendedReportDataType
+    AIConfidence, AIExplanation, AIModel, AIVerdict
 
 from codechecker_api.python.shared.ttypes import ErrorCode, RequestFailed
 
@@ -61,8 +61,8 @@ from codechecker_web.shared import convert
 from codechecker_server.profiler import timeit
 
 from .. import permissions
-from ..ai import (
-    AIProviderError, MacroExpansion, PathEvent, ReportContext, explain_report)
+from ..ai import AIProviderError, explain_report
+from ..ai.context import build_report_context
 from ..database import db_cleanup
 from ..database.config_db_model import Product
 from ..database.database import conv, DBSession, escape_like
@@ -877,22 +877,21 @@ def process_run_filter(session, query, run_filter):
     return query
 
 
-def get_report_with_file(session: SA_Session, report_id: int):
-    """ The report of ``report_id`` with its checker, and its file. """
-    result = session \
+def get_report_with_file(
+    session: SA_Session,
+    report_id: int
+) -> tuple[Report, File | None] | None:
+    """
+    The report of ``report_id`` with its checker, and its file. None if there
+    is no such report.
+    """
+    return session \
         .query(Report, File) \
         .filter(Report.id == report_id) \
         .join(Checker, Report.checker_id == Checker.id) \
         .options(contains_eager(Report.checker)) \
         .outerjoin(File, Report.file_id == File.id) \
         .limit(1).one_or_none()
-
-    if not result:
-        raise codechecker_api_shared.ttypes.RequestFailed(
-            codechecker_api_shared.ttypes.ErrorCode.DATABASE,
-            "Report " + str(report_id) + " not found!")
-
-    return result
 
 
 def get_report_details(
@@ -2033,7 +2032,12 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-            report, source_file = get_report_with_file(session, reportId)
+            result = get_report_with_file(session, reportId)
+            if not result:
+                raise RequestFailed(ErrorCode.DATABASE,
+                                    f"Report {reportId} not found!")
+
+            report, source_file = result
             return ReportData(
                 runId=report.run_id,
                 bugHash=report.bug_id,
@@ -4905,79 +4909,6 @@ class ThriftRequestHandler:
     # AI-assisted report explanation.
     # ---------------------------------------------------------------------
 
-    def __checker_documentation(self, checker_name, analyzer_name):
-        """ The checker's labels, as documentation for the prompt. """
-        try:
-            labels = self._context.checker_labels.labels_of_checker(
-                checker_name, analyzer_name)
-        except Exception:
-            LOG.debug("No labels found for checker '%s'.", checker_name)
-            return None
-
-        if not labels:
-            return None
-
-        interesting = ('doc_url', 'guideline', 'profile', 'severity')
-        selected = [f"{key}: {value}" for key, value in labels
-                    if key in interesting]
-
-        return "\n".join(selected) if selected else None
-
-    @staticmethod
-    def __get_file_contents(session, file_ids):
-        """ The decoded content of each file of ``file_ids`` by path. """
-        if not file_ids:
-            return {}
-
-        rows = session \
-            .query(File.filepath, FileContent.content) \
-            .join(FileContent,
-                  File.content_hash == FileContent.content_hash) \
-            .filter(File.id.in_(file_ids))
-
-        return {path: zlib.decompress(content).decode('utf-8',
-                                                      errors='ignore')
-                for path, content in rows}
-
-    def __build_report_context(self, session, report_id):
-        """ Everything the model is told about ``report_id``. """
-        report, source_file = get_report_with_file(session, report_id)
-
-        details = get_report_details(session, [report_id]).get(report_id)
-        path_events = details.pathEvents if details else []
-        macros = [data for data in (details.extendedData if details else [])
-                  if data.type == ExtendedReportDataType.MACRO]
-
-        file_ids = {event.fileId for event in path_events}
-        if source_file:
-            file_ids.add(source_file.id)
-        contents = self.__get_file_contents(session, file_ids)
-
-        file_path = source_file.filepath if source_file else 'unknown'
-        analyzer_name = report.checker.analyzer_name
-
-        return ReportContext(
-            checker_name=report.checker.checker_name,
-            checker_message=report.checker_message,
-            file_path=file_path,
-            line=report.line,
-            column=report.column,
-            analyzer_name=analyzer_name,
-            severity=ttypes.Severity._VALUES_TO_NAMES.get(
-                report.checker.severity),
-            file_content=contents.pop(file_path, None),
-            checker_documentation=self.__checker_documentation(
-                report.checker.checker_name, analyzer_name),
-            path_events=[PathEvent(file_path=event.filePath,
-                                   line=event.startLine,
-                                   message=event.msg)
-                         for event in path_events],
-            path_files=contents,
-            macro_expansions=[MacroExpansion(file_path=data.filePath,
-                                             line=data.startLine,
-                                             text=data.message)
-                              for data in macros])
-
     @exc_to_thrift_reqfail
     @timeit
     def getAIModels(self):
@@ -4998,7 +4929,11 @@ class ThriftRequestHandler:
 
     @exc_to_thrift_reqfail
     @timeit
-    def getReportExplanation(self, reportId, model):
+    def getReportExplanation(
+        self,
+        reportId: int,
+        model: str | None
+    ) -> AIExplanation:
         """ Explain a report and assess its true/false positiveness. """
         self.__require_view()
 
@@ -5011,7 +4946,16 @@ class ThriftRequestHandler:
 
         # Closed before the call: it can take twenty seconds.
         with DBSession(self._Session) as session:
-            context = self.__build_report_context(session, reportId)
+            result = get_report_with_file(session, reportId)
+            if not result:
+                raise RequestFailed(ErrorCode.DATABASE,
+                                    f"Report {reportId} not found!")
+
+            report, source_file = result
+            details = get_report_details(session, [reportId]).get(reportId)
+            context = build_report_context(session, report, source_file,
+                                           details,
+                                           self._context.checker_labels)
 
         try:
             explanation = explain_report(context, ai_config, model)

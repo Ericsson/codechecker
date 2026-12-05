@@ -16,7 +16,7 @@ import shlex
 import subprocess
 import threading
 import time
-from typing import Any, Optional
+from typing import Any
 
 from authlib.common.encoding import to_bytes, urlsafe_b64decode
 
@@ -151,7 +151,7 @@ def request_completion(model: AIModelConfig,
                        system_prompt: str,
                        user_prompt: str,
                        timeout: float,
-                       ca_bundle: Optional[str] = None) -> str:
+                       ca_bundle: str | None = None) -> str:
     """
     Ask ``model`` and return its raw answer. Retries and a renewed token all
     fit into ``timeout`` seconds.
@@ -207,6 +207,10 @@ def _completion_with_retries(model: AIModelConfig,
                 f"{model.provider} did not answer within {timeout} seconds.")
 
         try:
+            api_key: str | None = model.api_key
+            if model.token_command:
+                api_key = TOKEN_CACHE.get(model, remaining)
+
             return litellm.completion(
                 model=model.litellm_model,
                 messages=messages,
@@ -214,7 +218,7 @@ def _completion_with_retries(model: AIModelConfig,
                 timeout=remaining,
                 max_retries=0,
                 drop_params=True,
-                api_key=_api_key(model, remaining),
+                api_key=api_key,
                 api_base=model.api_base,
                 temperature=model.temperature)
         except litellm.exceptions.AuthenticationError:
@@ -233,13 +237,6 @@ def _completion_with_retries(model: AIModelConfig,
             time.sleep(delay)
 
     raise AssertionError("unreachable")
-
-
-def _api_key(model: AIModelConfig, timeout: float) -> Optional[str]:
-    if model.token_command:
-        return TOKEN_CACHE.get(model, timeout)
-    else:
-        return model.api_key
 
 
 def _response_format(model: AIModelConfig) -> dict:
@@ -261,7 +258,7 @@ def _response_format(model: AIModelConfig) -> dict:
     return {'type': 'json_object'}
 
 
-def _retry_delay(ex: Exception, attempt: int) -> Optional[float]:
+def _retry_delay(ex: Exception, attempt: int) -> float | None:
     """
     Seconds to wait before sending a failed request again, or None when it
     is not worth sending again.

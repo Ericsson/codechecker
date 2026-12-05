@@ -12,7 +12,6 @@ See docs/web/server_config.md for the reference.
 
 import importlib.util
 import os
-from typing import Optional
 
 from codechecker_common.compatibility.multiprocessing import BoundedSemaphore
 from codechecker_common.logger import get_logger
@@ -39,17 +38,17 @@ class AIModelConfig:
         # The provider's own model name.
         self.model: str = raw.get('model', self.id)
 
-        self.api_key: Optional[str] = raw.get('api_key') or None
-        self.api_base: Optional[str] = raw.get('api_base') or None
+        self.api_key: str | None = raw.get('api_key') or None
+        self.api_base: str | None = raw.get('api_base') or None
 
         # Instead of an api_key, a command that prints a short-lived access
         # token, for providers that do not hand out long-lived keys.
-        self.token_command: Optional[str] = raw.get('token_command') or None
-        self.token_command_dir: Optional[str] = \
+        self.token_command: str | None = raw.get('token_command') or None
+        self.token_command_dir: str | None = \
             raw.get('token_command_dir') or None
 
         # Some models, e.g. Claude, reject a temperature.
-        self.temperature: Optional[float] = raw.get('temperature')
+        self.temperature: float | None = raw.get('temperature')
 
     @property
     def litellm_model(self) -> str:
@@ -62,7 +61,7 @@ class AIModelConfig:
         return f"{self.provider}/{self.model}"
 
 
-def model_config_problem(raw: dict) -> Optional[str]:
+def model_config_problem(raw: dict) -> str | None:
     """ Why the model entry ``raw`` cannot be used, None if it can. """
     if not raw.get('id'):
         return "An AI model entry is missing the 'id' field."
@@ -79,7 +78,7 @@ def model_config_problem(raw: dict) -> Optional[str]:
 
 
 class AIConfig:
-    def __init__(self, raw: Optional[dict] = None):
+    def __init__(self, raw: dict | None = None):
         raw = raw or {}
 
         self.enabled: bool = raw.get('enabled', False)
@@ -98,7 +97,7 @@ class AIConfig:
                            DEFAULT_MAX_CONCURRENT_REQUESTS)))
 
         # CA certificates for every provider.
-        self.ca_bundle: Optional[str] = raw.get('ca_bundle') or None
+        self.ca_bundle: str | None = raw.get('ca_bundle') or None
         if self.ca_bundle:
             self.ca_bundle = os.path.expanduser(self.ca_bundle)
             if not os.path.exists(self.ca_bundle):
@@ -126,7 +125,7 @@ class AIConfig:
                         "off. Install "
                         "web/requirements_py/ai/requirements.txt.")
 
-        self.default_model: Optional[str] = raw.get('default_model')
+        self.default_model: str | None = raw.get('default_model')
         if self.default_model and not any(m.id == self.default_model
                                           for m in self.models):
             if self.enabled:
@@ -147,8 +146,8 @@ class AIConfig:
         """ On, with LiteLLM installed and a model to offer. """
         return self.enabled and self.has_litellm and bool(self.models)
 
-    def get_model(self, model_id: Optional[str] = None) \
-            -> Optional[AIModelConfig]:
+    def get_model(self, model_id: str | None = None) \
+            -> AIModelConfig | None:
         """ ``model_id``, or the default model when empty. None if unknown. """
         model_id = model_id or self.default_model
         return next((m for m in self.models if m.id == model_id), None)

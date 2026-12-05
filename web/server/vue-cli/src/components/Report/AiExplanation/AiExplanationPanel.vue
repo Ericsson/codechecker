@@ -113,7 +113,7 @@
 
       <!-- Generating. -->
       <div
-        v-else-if="loading || !explanation && !error"
+        v-else-if="loading"
         class="d-flex flex-column align-center justify-center pa-6"
       >
         <v-progress-circular indeterminate color="primary" size="36" />
@@ -129,6 +129,24 @@
           This usually takes 5 - 20 seconds. The report, its bug path and
           the surrounding source are sent to {{ selectedProviderName }}.
         </div>
+      </div>
+
+      <!-- Another report was opened: explain it only when asked. -->
+      <div
+        v-else-if="!explanation && !error"
+        class="d-flex flex-column align-center justify-center pa-6"
+      >
+        <v-btn
+          class="explain-btn"
+          color="primary"
+          variant="tonal"
+          @click="explain()"
+        >
+          <v-icon class="mr-1">
+            mdi-lightbulb-on-outline
+          </v-icon>
+          Explain this report
+        </v-btn>
       </div>
 
       <!-- Failed. -->
@@ -321,14 +339,15 @@ const confidenceLabel = computed(() => {
 // server uses its default, so the model list is not needed for this.
 onMounted(() => explain());
 
-// Never leave an answer next to a different report. Compared by value: the
-// same report reloaded (e.g. after a review status change) keeps its answer.
+// Never leave an answer next to a different report, and do not ask the model
+// about it until the user does: paging through reports must not send a
+// request for each. Compared by value: the same report reloaded (e.g. after a
+// review status change) keeps its answer.
 watch(() => props.reportId?.toString(), (id, previousId) => {
   if (id === previousId) return;
 
   expertMode.value = false;
   reset();
-  explain();
 });
 
 // Only the latest request may show its answer; an earlier one may still be

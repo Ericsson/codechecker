@@ -11,7 +11,7 @@ database, so it is testable without a server.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from codechecker_common.logger import get_logger
 
@@ -46,10 +46,10 @@ class ReportContext:
     file_path: str
     line: int
     column: int = 0
-    analyzer_name: Optional[str] = None
-    severity: Optional[str] = None
-    file_content: Optional[str] = None
-    checker_documentation: Optional[str] = None
+    analyzer_name: str | None = None
+    severity: str | None = None
+    file_content: str | None = None
+    checker_documentation: str | None = None
     path_events: list[PathEvent] = field(default_factory=list)
     # The files the bug path passes through: path -> content.
     path_files: dict[str, str] = field(default_factory=dict)
@@ -80,7 +80,7 @@ def _coerce_choice(value: Any, allowed: tuple, fallback: str) -> str:
 
 def explain_report(context: ReportContext,
                    ai_config: AIConfig,
-                   model_id: Optional[str] = None) -> Explanation:
+                   model_id: str | None = None) -> Explanation:
     """
     Ask the configured model to explain ``context``. The default model is
     asked when ``model_id`` is empty.

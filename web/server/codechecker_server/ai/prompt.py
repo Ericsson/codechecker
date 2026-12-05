@@ -10,7 +10,7 @@ The contract of an explanation: the prompt, and the verdicts it allows.
 """
 
 import re
-from typing import Any, Optional
+from typing import Any
 
 from codechecker_common.util import clamp
 
@@ -118,7 +118,7 @@ defect
 """
 
 
-def build_source_window(file_content: Optional[str],
+def build_source_window(file_content: str | None,
                         report_line: int,
                         max_lines: int) -> tuple[str, int, int]:
     """
