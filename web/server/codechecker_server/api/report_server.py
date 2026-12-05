@@ -46,7 +46,8 @@ from codechecker_api.python.DBAccess_v6.ttypes import \
     RunReportCount, RunSortType, RunTagCount, \
     ReviewStatus as API_ReviewStatus, \
     SourceComponentData, SourceFileData, SortMode, SortType, \
-    SubmittedRunOptions
+    SubmittedRunOptions, \
+    AIConfidence, AIExplanation, AIModel, AIVerdict
 
 from codechecker_api.python.shared.ttypes import ErrorCode, RequestFailed
 
@@ -60,6 +61,8 @@ from codechecker_web.shared import convert
 from codechecker_server.profiler import timeit
 
 from .. import permissions
+from ..ai import AIProviderError, explain_report
+from ..ai.context import build_report_context
 from ..database import db_cleanup
 from ..database.config_db_model import Product
 from ..database.database import conv, DBSession, escape_like
@@ -872,6 +875,23 @@ def process_run_filter(session, query, run_filter):
             query = query.filter(Run.date > run.date)
 
     return query
+
+
+def get_report_with_file(
+    session: SA_Session,
+    report_id: int
+) -> tuple[Report, File | None] | None:
+    """
+    The report of ``report_id`` with its checker, and its file. None if there
+    is no such report.
+    """
+    return session \
+        .query(Report, File) \
+        .filter(Report.id == report_id) \
+        .join(Checker, Report.checker_id == Checker.id) \
+        .options(contains_eager(Report.checker)) \
+        .outerjoin(File, Report.file_id == File.id) \
+        .limit(1).one_or_none()
 
 
 def get_report_details(
@@ -2012,19 +2032,10 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-
-            result = session \
-                .query(Report, File) \
-                .filter(Report.id == reportId) \
-                .join(Checker, Report.checker_id == Checker.id) \
-                .options(contains_eager(Report.checker)) \
-                .outerjoin(File, Report.file_id == File.id) \
-                .limit(1).one_or_none()
-
+            result = get_report_with_file(session, reportId)
             if not result:
-                raise codechecker_api_shared.ttypes.RequestFailed(
-                    codechecker_api_shared.ttypes.ErrorCode.DATABASE,
-                    "Report " + str(reportId) + " not found!")
+                raise RequestFailed(ErrorCode.DATABASE,
+                                    f"Report {reportId} not found!")
 
             report, source_file = result
             return ReportData(
@@ -4893,3 +4904,71 @@ class ThriftRequestHandler:
             session.close()
 
             return True
+
+    # ---------------------------------------------------------------------
+    # AI-assisted report explanation.
+    # ---------------------------------------------------------------------
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def getAIModels(self):
+        """ The AI models this server offers; empty when turned off. """
+        self.__require_view()
+
+        ai_config = self._manager.get_ai_config()
+
+        if not ai_config.is_available:
+            return []
+
+        return [
+            AIModel(id=model.id,
+                    displayName=model.display_name,
+                    isDefault=model.id == ai_config.default_model,
+                    provider=model.provider)
+            for model in ai_config.models]
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def getReportExplanation(
+        self,
+        reportId: int,
+        model: str | None
+    ) -> AIExplanation:
+        """ Explain a report and assess its true/false positiveness. """
+        self.__require_view()
+
+        ai_config = self._manager.get_ai_config()
+
+        if not ai_config.is_available:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "AI report explanation is not enabled on this server.")
+
+        # Closed before the call: it can take twenty seconds.
+        with DBSession(self._Session) as session:
+            result = get_report_with_file(session, reportId)
+            if not result:
+                raise RequestFailed(ErrorCode.DATABASE,
+                                    f"Report {reportId} not found!")
+
+            report, source_file = result
+            details = get_report_details(session, [reportId]).get(reportId)
+            context = build_report_context(session, report, source_file,
+                                           details,
+                                           self._context.checker_labels)
+
+        try:
+            explanation = explain_report(context, ai_config, model)
+        except AIProviderError as ex:
+            LOG.warning("Could not explain report %s: %s", reportId, ex)
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                str(ex)) from ex
+
+        return AIExplanation(
+            background=explanation.background,
+            verdict=AIVerdict._NAMES_TO_VALUES[explanation.verdict],
+            confidence=AIConfidence._NAMES_TO_VALUES[explanation.confidence],
+            truePositiveCase=explanation.true_positive_case,
+            falsePositiveCase=explanation.false_positive_case,
+            model=explanation.model)

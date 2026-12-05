@@ -18,7 +18,7 @@ import sys
 # pylint: disable-next=consider-using-in
 if sys.platform == "darwin" or sys.platform == "win32":
     from multiprocess import (  # type: ignore
-        Pipe, Pool, Process,
+        BoundedSemaphore, Pipe, Pool, Process,
         Queue,
         Value,
         cpu_count
@@ -50,6 +50,7 @@ else:
                 address, authkey, serializer,
                 ctx if ctx is not None else fork_context, **kwargs)
 
+    BoundedSemaphore = fork_context.BoundedSemaphore
     Pipe = fork_context.Pipe
     Process = fork_context.Process
     Queue = fork_context.Queue
