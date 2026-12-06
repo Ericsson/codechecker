@@ -667,6 +667,9 @@ def parse_report_filter_offline(args):
             'The flag --single-origin-report is meaningful only if '
             '--component is used.')
 
+    if 'run_label' in args and args.run_label:
+        report_filter.runLabels = args.run_label
+
     return report_filter
 
 
@@ -688,6 +691,9 @@ def process_run_filter_conditions(args):
         run_filter.afterTime = int(str_to_timestamp(args.all_after_time))
     elif 'all_before_time' in args:
         run_filter.beforeTime = int(str_to_timestamp(args.all_before_time))
+
+    if 'label' in args and args.label:
+        run_filter.labels = [args.label]
 
     return run_filter
 
@@ -802,7 +808,23 @@ def handle_list_results(args):
     if 'component' in args:
         check_existing_source_components(client, args.component)
 
-    run_filter = ttypes.RunFilter(names=args.names)
+    has_names = 'names' in args and bool(args.names)
+    has_labels = 'run_label' in args and bool(args.run_label)
+
+    if not has_names and not has_labels:
+        LOG.error("Either RUN_NAMES or --run-label must be specified.")
+        sys.exit(1)
+
+    run_filter = ttypes.RunFilter()
+
+    if has_names:
+        run_filter.names = args.names
+
+    if has_labels:
+        if any('*' in lbl for lbl in args.run_label):
+            LOG.error("Wildcards are not allowed in --run-label.")
+            sys.exit(1)
+        run_filter.labels = args.run_label
 
     run_data = get_run_data(client, run_filter)
     run_ids = [run.runId for run in run_data]
@@ -1967,3 +1989,43 @@ def handle_import(args):
         sys.exit(1)
 
     LOG.info("Import successful!")
+
+
+def handle_run_label(args):
+    """
+    Argument handler for the 'CodeChecker cmd run-label' subcommand.
+    """
+    stream = None
+    if 'output_format' in args and args.output_format != 'table':
+        stream = 'stderr'
+
+    init_logger(args.verbose if 'verbose' in args else None, stream)
+
+    helper = setup_client(args.product_url)
+    client = getattr(helper, 'client', helper)
+
+    action = args.run_label_action
+
+    if action in ['add', 'remove'] and any(c.isspace() for c in args.label):
+        LOG.error("Label name cannot contain whitespaces.")
+        sys.exit(1)
+
+    if action == 'add':
+        run_filter = ttypes.RunFilter(names=[args.name])
+        client.addRunLabel(run_filter, args.label, None)
+        LOG.info("Label '%s' added to matching runs.", args.label)
+
+    elif action == 'remove':
+        run_filter = ttypes.RunFilter(names=[args.name])
+        client.removeRunLabel(run_filter, args.label)
+        LOG.info("Label '%s' removed from matching runs.", args.label)
+
+    elif action == 'list':
+        labels = client.getRunLabels("")
+
+        if 'output_format' in args and args.output_format == 'json':
+            print(CmdLineOutputEncoder().encode(labels))
+        else:
+            header = ['Label']
+            rows = [(lbl,) for lbl in labels]
+            print(twodim.to_str(args.output_format, header, rows))
