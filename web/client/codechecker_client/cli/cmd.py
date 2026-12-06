@@ -505,10 +505,9 @@ def __register_results(parser):
     """
 
     parser.add_argument(type=str,
-                        nargs='*',
+                        nargs='+',
                         dest="names",
                         metavar='RUN_NAMES',
-                        default=argparse.SUPPRESS,
                         help="Names of the analysis runs to show result "
                              "summaries of. This has the following format: "
                              "<run_name_1> <run_name_2> <run_name_3> "
@@ -530,15 +529,6 @@ def __register_results(parser):
                              "Detailed view contains Git information if it "
                              "was available and stored for the queried "
                              "project.")
-
-    parser.add_argument('--run-label',
-                        nargs='*',
-                        dest="run_label",
-                        metavar='RUN_LABEL',
-                        default=argparse.SUPPRESS,
-                        help="Filter reports by run labels without wildcards. "
-                             "Only reports from runs containing all listed "
-                             "labels will be shown.")
 
     __add_filtering_arguments(parser, DEFAULT_FILTER_VALUES)
     __add_filter_preset_argument(parser)
@@ -1201,14 +1191,6 @@ def __register_runs(parser):
                             "\"time\" part can be omitted, in which case "
                             "midnight (00:00:00) is used).")
 
-    parser.add_argument('--label',
-                        type=str,
-                        dest="label",
-                        metavar='LABEL',
-                        default=argparse.SUPPRESS,
-                        help="Filter runs matching the given label. Wildcard "
-                             "(*) is supported.")
-
     # Get available sort types.
     sort_type_values = list(ttypes.RunSortType._NAMES_TO_VALUES.values())
     sort_types = [cmd_line_client.run_sort_type_str(s)
@@ -1686,62 +1668,6 @@ def __register_filter_presets(parser):
     __add_common_arguments(delete_preset)
 
 
-def __register_run_label(parser):
-    """
-    Add argparse subcommand parser for the "run label management" action.
-    """
-    subcommands = parser.add_subparsers(title='available actions',
-                                        dest='run_label_action',
-                                        required=True)
-
-    # 1. run-label add <label_name> -n <run_name_filter>
-    add_p = subcommands.add_parser(
-        'add',
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        description="Add a label to all matching runs.",
-        help="Add a label to all matching runs.")
-    add_p.add_argument('label',
-                       type=str,
-                       metavar='LABEL',
-                       help="Name of the label (without whitespaces).")
-    add_p.add_argument('-n', '--name',
-                       type=str,
-                       dest="name",
-                       required=True,
-                       metavar='RUN_NAME_FILTER',
-                       help="Run name with glob filtering possibilities.")
-    add_p.set_defaults(func=cmd_line_client.handle_run_label)
-    __add_common_arguments(add_p)
-
-    # 2. run-label remove <label_name> -n <run_name_filter>
-    remove_p = subcommands.add_parser(
-        'remove',
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        description="Remove a label from all matching runs.",
-        help="Remove a label from all matching runs.")
-    remove_p.add_argument('label',
-                          type=str,
-                          metavar='LABEL',
-                          help="Name of the label to remove.")
-    remove_p.add_argument('-n', '--name',
-                          type=str,
-                          dest="name",
-                          required=True,
-                          metavar='RUN_NAME_FILTER',
-                          help="Run name with glob filtering possibilities.")
-    remove_p.set_defaults(func=cmd_line_client.handle_run_label)
-    __add_common_arguments(remove_p)
-
-    # 3. run-label list
-    list_p = subcommands.add_parser(
-        'list',
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        description="List all existing run labels.",
-        help="List all existing run labels.")
-    list_p.set_defaults(func=cmd_line_client.handle_run_label)
-    __add_common_arguments(list_p, output_formats=DEFAULT_OUTPUT_FORMATS)
-
-
 def add_arguments_to_parser(parser):
     """
     Add the subcommand's arguments to the given argparse.ArgumentParser.
@@ -2050,13 +1976,6 @@ task, as identified by the token:
              "CodeChecker server.")
     __register_filter_presets(filter_preset)
     __add_common_arguments(filter_preset)
-
-    run_label = subcommands.add_parser(
-        'run-label',
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        description="Manage run labels for analysis runs.",
-        help="Manage run labels for analysis runs.")
-    __register_run_label(run_label)
 
 # 'cmd' does not have a main() method in itself, as individual subcommands are
 # handled later on separately.
