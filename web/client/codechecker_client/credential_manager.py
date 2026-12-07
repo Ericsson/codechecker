@@ -29,6 +29,7 @@ from codechecker_web.shared.version import SESSION_COOKIE_NAME as _SCN
 LOG = get_logger('system')
 SESSION_COOKIE_NAME = _SCN
 
+
 def simplify_credentials(credentials):
     """ Replace the key of the entries with host:port values.
 

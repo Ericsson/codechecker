@@ -1132,6 +1132,7 @@ class SessionManager:
         that the analysis cache is not configured.
         """
         return dict(self.__analysis_cache_config)
+
     def get_product_default_connection(self):
         """
         Returns the default database connection settings for new products.
