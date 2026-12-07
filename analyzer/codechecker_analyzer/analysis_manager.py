@@ -219,6 +219,9 @@ def fetch_from_cache(cache_key: CacheKey, rh, analyzer_cmd) -> bool:
     Read the cached result of the action and fill the result handler as if
     the analyzer was run successfully. Returns True on cache hit.
     """
+    if CACHE_SESSION is None:
+        return False
+
     log_cache_key("read", cache_key, rh.buildaction.source)
     entry = CACHE_SESSION.read(cache_key.key)
     if entry is None:
@@ -238,6 +241,9 @@ def fetch_from_cache(cache_key: CacheKey, rh, analyzer_cmd) -> bool:
 
 def store_to_cache(cache_key: CacheKey, rh):
     """ Store the raw (not post-processed) analyzer outputs. """
+    if CACHE_SESSION is None:
+        return
+
     try:
         with open(rh.analyzer_result_file, 'rb') as f:
             result = f.read()
