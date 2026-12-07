@@ -207,9 +207,11 @@ def add_arguments_to_parser(parser):
                                              'reports'),
                         help="The analysis result files and/or folders "
                              "containing analysis results which should be "
-                             "parsed and printed. If multiple report "
-                             "directories are given, OFF and UNAVAILABLE "
-                             "detection statuses will not be available.")
+                             "parsed and printed. DEPRECATED: giving "
+                             "multiple report directories is deprecated "
+                             "and will be removed in a future release. "
+                             "Store each report directory into a separate "
+                             "run instead.")
 
     parser.add_argument('-t', '--type', '--input-format',
                         dest="input_format",
@@ -312,10 +314,13 @@ case of non-gating CI systems.
                         help="Delete analysis results stored in the database "
                              "for the current analysis run's name and store "
                              "only the results reported in the 'input' files. "
-                             "(By default, CodeChecker would keep reports "
-                             "that were coming from files not affected by the "
-                             "analysis, and only incrementally update defect "
-                             "reports for source files that were analysed.)")
+                             "(By default, CodeChecker updates the existing "
+                             "run: every report of the run which is not in "
+                             "the 'input' files becomes resolved (or off / "
+                             "unavailable), even if its source file was not "
+                             "analyzed. So always store the results of the "
+                             "full analysis into a run, not only a part of "
+                             "it.)")
 
     server_args = parser.add_argument_group(
         "server arguments", """
@@ -932,6 +937,14 @@ def main(args):
         if not os.path.exists(input_path):
             LOG.error("Input path '%s' does not exist!", input_path)
             sys.exit(1)
+
+    input_dirs = [i for i in args.input if os.path.isdir(i)]
+    if len(input_dirs) > 1:
+        LOG.warning("Storing multiple report directories with one "
+                    "'CodeChecker store' command is deprecated and will be "
+                    "removed in a future release. Store each report "
+                    "directory into a separate run instead. Report "
+                    "directories given: %s", ', '.join(input_dirs))
 
     if 'name' not in args:
         LOG.debug("Generating name for analysis...")

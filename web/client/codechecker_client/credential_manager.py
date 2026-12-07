@@ -15,6 +15,7 @@ import os
 import re
 import stat
 import threading
+import sys
 
 import portalocker
 
@@ -27,7 +28,6 @@ from codechecker_web.shared.version import SESSION_COOKIE_NAME as _SCN
 
 LOG = get_logger('system')
 SESSION_COOKIE_NAME = _SCN
-
 
 def simplify_credentials(credentials):
     """ Replace the key of the entries with host:port values.
@@ -81,7 +81,15 @@ class UserCredentials:
             else:
                 LOG.debug("Tokens or passwords were found for these hosts:")
                 for k, v in scfg_dict['credentials'].items():
-                    user, _ = v.split(":")
+                    # The first ':' separates the user name from the
+                    # password; every further ':' belongs to the password.
+                    if ':' not in v:
+                        LOG.error("Invalid credentials for host '%s' in "
+                                  "'%s'. Expected format: "
+                                  "'username:password'.",
+                                  k, session_cfg_file)
+                        sys.exit(1)
+                    user, _ = v.split(":", 1)
                     LOG.debug("  user '%s' host '%s'", user, k)
         elif os.path.exists(mistyped_cfg_file):
             LOG.warning("Typo in file name! Rename '%s' to '%s'.",

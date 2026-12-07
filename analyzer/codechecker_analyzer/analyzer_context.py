@@ -62,8 +62,8 @@ class Context(metaclass=Singleton):
         lcfg_dict = self.__get_package_layout()
         self.pckg_layout = lcfg_dict['runtime']
 
-        self._checker_labels = CheckerLabels(labels_dir)
         self._guidelines = Guidelines(guidelines_dir)
+        self._checker_labels = CheckerLabels(labels_dir, self._guidelines)
         self.__package_version = None
         self.__package_build_date = None
         self.__package_git_hash = None
@@ -119,7 +119,8 @@ class Context(metaclass=Singleton):
 
                 resolved_path = which(path)
 
-                if not os.path.isfile(resolved_path):
+                # which() returns None if the binary cannot be found.
+                if not resolved_path or not os.path.isfile(resolved_path):
                     LOG.error(f"'{path}' is not a path to an analyzer binary "
                               "given to CC_ANALYZER_BIN!")
                     had_error = True
@@ -132,7 +133,7 @@ class Context(metaclass=Singleton):
                 env_var_bins[analyzer_name] = resolved_path
 
             if had_error:
-                LOG.info("The value of CC_ANALYZER_BIN should be in the"
+                LOG.info("The value of CC_ANALYZER_BIN should be in the "
                          "format of "
                          "CC_ANALYZER_BIN='<analyzer1>:/path/to/bin1;"
                          "<analyzer2>:/path/to/bin2'")

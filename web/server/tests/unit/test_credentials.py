@@ -8,15 +8,39 @@
 
 """ Unit tests for the credentials module. """
 
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
-from codechecker_client.credential_manager import simplify_credentials
+from codechecker_client.credential_manager import simplify_credentials, \
+    UserCredentials
 
 
 class CredentialsTest(unittest.TestCase):
     """
     Testing the credentials.
     """
+
+    def test_password_with_colon(self):
+        """
+        A saved password containing ':' is loaded without an error.
+        """
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pass_file = os.path.join(tmp_dir, "passwords.json")
+            with open(pass_file, 'w', encoding="utf-8") as f:
+                json.dump({"credentials": {"localhost:8001": "carol:pa:ss"}},
+                          f)
+            os.chmod(pass_file, 0o600)
+
+            with mock.patch.dict(os.environ, {
+                    "CC_PASS_FILE": pass_file,
+                    "CC_SESSION_FILE": os.path.join(tmp_dir, "session.json")}):
+                cred = UserCredentials()
+
+            self.assertEqual(cred.get_auth_string("localhost", 8001),
+                             "carol:pa:ss")
 
     def test_get_auth_string(self):
         """

@@ -9,25 +9,28 @@ using the package's installed `config/server_config.json` as a template.
 
 Table of Contents
 =================
-* [Task handling](#task-handling)
-  * [Number of API worker processes](#number-of-api-worker-processes)
-  * [Number of task worker processes](#number-of-task-worker-processes)
-
-* [Run limitation](#run-limitations)
-* [Storage](#storage)
-  * [Directory of analysis statistics](#directory-of-analysis-statistics)
-  * [Limits](#Limits)
-    * [Maximum size of failure zips](#maximum-size-of-failure-zips)
-    * [Size of the compilation database](#size-of-the-compilation-database)
-  * [Keepalive](#keepalive)
-    * [Idle time](#idle-time)
-    * [Interval time](#interval-time)
-    * [Probes](#probes)
-* [Analysis cache](#analysis-cache)
-* [Authentication](#authentication)
-* [Secrets](#secrets)
-  * [server_secrets.json](#server_secretsjson)
-  * [Environmental variables](#environmental-variables)
+- [CodeChecker server configuration](#codechecker-server-configuration)
+- [Table of Contents](#table-of-contents)
+  - [Task handling](#task-handling)
+    - [Number of API worker processes](#number-of-api-worker-processes)
+    - [Number of task worker processes](#number-of-task-worker-processes)
+    - [`--machine-id`](#--machine-id)
+  - [Run limitation](#run-limitation)
+  - [Storage](#storage)
+    - [Directory of analysis statistics](#directory-of-analysis-statistics)
+    - [Limits](#limits)
+      - [Maximum size of failure zips](#maximum-size-of-failure-zips)
+      - [Size of the compilation database](#size-of-the-compilation-database)
+    - [Keepalive](#keepalive)
+      - [Idle time](#idle-time)
+      - [Interval time](#interval-time)
+      - [Probes](#probes)
+  - [Analysis cache](#analysis-cache)
+  - [Product defaults](#product-defaults)
+  - [Authentication](#authentication)
+  - [Secrets](#secrets)
+    - [server\_secrets.json](#server_secretsjson)
+    - [Environmental variables](#environmental-variables)
 
 ## Task handling
 
@@ -208,6 +211,44 @@ Users need the [`PRODUCT_CACHE`](permissions.md#product-cache) permission
 to use the analysis cache of a product. This section can be changed without
 restarting the server (configuration reload).
 
+## Product defaults
+When many products are stored in the same database server, the same database
+connection settings have to be typed in for every new product. The
+`product_defaults.connection` section can be used to set default values for
+these fields. They are automatically filled in to the *New product* form of the
+web GUI, where they can still be changed before the product is added.
+
+```json
+{
+  "product_defaults": {
+    "connection": {
+      "engine": "postgresql",
+      "host": "db.example.org",
+      "port": 5432,
+      "username": "codechecker"
+    }
+  }
+}
+```
+
+| Key        | Description                                              |
+|------------|----------------------------------------------------------|
+| `engine`   | Database type: `"sqlite"` or `"postgresql"`.            |
+| `host`     | Address of the PostgreSQL server.                        |
+| `port`     | Port of the PostgreSQL server (1–65535).                 |
+| `username` | User name used to connect to the PostgreSQL server.      |
+
+Every key is optional; keys which are missing or `null` are left empty in the
+form. Invalid values are ignored, and a warning is written to the server log.
+
+The database password **cannot** be given here, because the server never sends
+database passwords to the clients. The database name (or SQLite file) is also
+not part of the defaults, because it is different for every product.
+
+Only super users (who are allowed to add new products) can query these default
+values. This option can be changed and reloaded without server restart by using
+the `--reload` option of CodeChecker server command.
+
 ## Authentication
 For authentication configuration options and which options can be reloaded see
 the [Authentication](authentication.md) documentation.
@@ -216,8 +257,8 @@ the [Authentication](authentication.md) documentation.
 
 ### server_secrets.json
 Optionally, one can store sensitive data (e.g., passwords, secret tokens) outside
-of `server_config.json`. To do this, create a separate `server_secrets.json` file 
-in the server's *workspace* folder. In `server_config.json`, replace sensitive data 
+of `server_config.json`. To do this, create a separate `server_secrets.json` file
+in the server's *workspace* folder. In `server_config.json`, replace sensitive data
 with `$SECRET:NAME_OF_SECRET$`.
 Then, secrets can be defined in `server_secrets.json`, as an example:
 ```json
