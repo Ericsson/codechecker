@@ -22,12 +22,12 @@ import zlib
 from copy import deepcopy
 from collections import OrderedDict, defaultdict, namedtuple
 from datetime import datetime, timedelta
-from typing import Any, Collection, Optional
+from typing import Any, Collection, Mapping, Optional
 
 import sqlalchemy
 from sqlalchemy.sql.expression import or_, and_, not_, func, \
     asc, desc, union_all, select, bindparam, literal_column, cast, true
-from sqlalchemy.orm import contains_eager, Session as SA_Session
+from sqlalchemy.orm import contains_eager, Query, Session as SA_Session
 from sqlalchemy.types import ARRAY, String
 
 import codechecker_api.python.shared as codechecker_api_shared
@@ -874,6 +874,66 @@ def process_run_filter(session, query, run_filter):
     return query
 
 
+def decode_blame_info(blob: bytes) -> BlameInfo:
+    """
+    Decodes the compressed blame information stored in the database.
+    """
+    blame_info = json.loads(
+        zlib.decompress(blob).decode('utf-8', errors='ignore'))
+
+    commits = {
+        commitHash: Commit(
+            author=CommitAuthor(
+                name=commit["author"]["name"],
+                email=commit["author"]["email"]),
+            summary=commit["summary"],
+            message=html.escape(commit["message"]),
+            committedDateTime=commit["committed_datetime"],
+        )
+        for commitHash, commit in blame_info["commits"].items()
+    }
+
+    blame_data = [BlameData(
+        startLine=b["from"],
+        endLine=b["to"],
+        commitHash=b["commit"]) for b in blame_info["blame"]]
+
+    return BlameInfo(commits=commits, blame=blame_data)
+
+
+def get_blame_infos(
+    session: SA_Session,
+    file_ids: Collection[int]
+) -> dict[int, BlameInfo]:
+    """
+    Returns the blame information of the given files with a single query.
+    Every given file ID is present in the result; files without stored blame
+    information get an empty BlameInfo.
+    """
+    blame_infos = {file_id: BlameInfo() for file_id in file_ids}
+    if not blame_infos:
+        return blame_infos
+
+    rows = session.query(File.id, FileContent.blame_info) \
+        .join(FileContent, FileContent.content_hash == File.content_hash) \
+        .filter(File.id.in_(list(blame_infos))) \
+        .all()
+
+    for file_id, blame in rows:
+        if not blame:
+            continue
+
+        try:
+            blame_infos[file_id] = decode_blame_info(blame)
+        except Exception:
+            # pylint: disable=raise-missing-from
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                f"Failed to get blame information for file id: {file_id}")
+
+    return blame_infos
+
+
 def get_report_details(
     session: SA_Session,
     report_ids: list[int]
@@ -1078,7 +1138,11 @@ def get_sort_map(sort_types, is_unique=False):
     return sort_types, sort_type_map, order_type_map
 
 
-def apply_annotation_having(query, annotation_filters, annotation_cols):
+def apply_annotation_having(
+    query: Query,
+    annotation_filters: Collection[Any],
+    annotation_cols: Mapping[str, Any]
+):
     """
     Add HAVING clause to the query which filters the reports by the given
     report annotation filters.
@@ -2259,9 +2323,6 @@ class ThriftRequestHandler:
 
             report_details = {}
             blame_infos = {}
-            # Blame cache will store the blame info for every file therefore it
-            # will only load once.
-            blame_cache = {}
 
             if report_filter.isUnique:
                 # A report annotation filter cannot be set in WHERE clause if
@@ -2330,7 +2391,6 @@ class ThriftRequestHandler:
                     report_details, blame_infos = self.__get_details_and_blame(
                         session,
                         [(r.id, r.file_id) for r in query_result],
-                        blame_cache,
                         extended_blame_info)
 
                 for row in query_result:
@@ -2417,7 +2477,6 @@ class ThriftRequestHandler:
                         [
                             (r[0].id, r[0].file_id) for r in query_result
                         ],
-                        blame_cache,
                         extended_blame_info)
 
                 for row in query_result:
@@ -2446,7 +2505,7 @@ class ThriftRequestHandler:
         analyzer_name: str,
         checker_name: str,
         severity,
-        fixed_at: Optional[str],
+        fixed_at: str | None,
         annotations: dict,
         report_details: dict[int, ReportDetails],
         blame_infos: dict[int, BlameInfo]
@@ -2492,7 +2551,6 @@ class ThriftRequestHandler:
         self,
         session,
         report_file_ids: list[tuple[int, int]],
-        blame_cache: dict[int, BlameInfo],
         extended_blame_info: bool
     ) -> tuple[dict[int, ReportDetails], dict[int, BlameInfo]]:
         """
@@ -2502,16 +2560,32 @@ class ThriftRequestHandler:
         is set, then the path elements in the report details also get blame
         information.
         """
-        blame_infos = {
-            report_id: self.__get_cached_blame_info(file_id, blame_cache)
-            for report_id, file_id in report_file_ids
-        }
-
         report_details = get_report_details(
             session, [report_id for report_id, _ in report_file_ids])
 
+        # Collect every file whose blame is needed and load them with a
+        # single query.
+        file_ids = {file_id for _, file_id in report_file_ids}
         if extended_blame_info:
-            self.__add_blame_to_path_elements(report_details, blame_cache)
+            for details in report_details.values():
+                file_ids.update(
+                    elem.fileId
+                    for elem in [*details.pathEvents, *details.executionPath])
+
+        file_blames = get_blame_infos(session, file_ids)
+
+        blame_infos = {
+            report_id: file_blames[file_id]
+            for report_id, file_id in report_file_ids
+        }
+
+        if extended_blame_info:
+            # Fill the blame information of every path event and execution
+            # path element, filtered to the line where the element starts.
+            for details in report_details.values():
+                for elem in [*details.pathEvents, *details.executionPath]:
+                    elem.blameInfo = self.__filter_blame_info_on_line(
+                        file_blames[elem.fileId], elem.startLine)
 
         return report_details, blame_infos
 
@@ -2538,36 +2612,6 @@ class ThriftRequestHandler:
                 blame=blame_data)
 
         return blame_info
-
-    def __get_cached_blame_info(
-        self,
-        file_id: int,
-        blame_cache: dict[int, BlameInfo]
-    ) -> BlameInfo:
-        """
-        Returns the cached blame information of the given file. Each file is
-        loaded only once for the lifetime of the cache.
-        """
-        if file_id not in blame_cache:
-            blame_cache[file_id] = self.getBlameInfo(file_id)
-
-        return blame_cache[file_id]
-
-    def __add_blame_to_path_elements(
-        self,
-        report_details: dict[int, ReportDetails],
-        blame_cache: dict[int, BlameInfo]
-    ):
-        """
-        Fills the blame information of every path event and execution path
-        element in the given report details. The blame is filtered to the
-        line where the given element starts.
-        """
-        for details in report_details.values():
-            for elem in [*details.pathEvents, *details.executionPath]:
-                elem.blameInfo = self.__filter_blame_info_on_line(
-                    self.__get_cached_blame_info(elem.fileId, blame_cache),
-                    elem.startLine)
 
     @exc_to_thrift_reqfail
     @timeit
@@ -3247,49 +3291,7 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-            sourcefile = session.get(File, fileId)
-
-            if sourcefile is None:
-                return BlameInfo()
-
-            cont = session \
-                .query(FileContent.blame_info) \
-                .filter(FileContent.content_hash == sourcefile.content_hash) \
-                .one_or_none()
-
-            if not cont or not cont.blame_info:
-                return BlameInfo()
-
-            try:
-                blame_info = json.loads(
-                    zlib.decompress(cont.blame_info).decode(
-                        'utf-8', errors='ignore'))
-
-                commits = {
-                    commitHash: Commit(
-                        author=CommitAuthor(
-                            name=commit["author"]["name"],
-                            email=commit["author"]["email"]),
-                        summary=commit["summary"],
-                        message=html.escape(commit["message"]),
-                        committedDateTime=commit["committed_datetime"],
-                    )
-                    for commitHash, commit in blame_info["commits"].items()
-                }
-
-                blame_data = [BlameData(
-                    startLine=b["from"],
-                    endLine=b["to"],
-                    commitHash=b["commit"]) for b in blame_info["blame"]]
-
-                return BlameInfo(
-                    commits=commits,
-                    blame=blame_data)
-            except Exception:
-                # pylint: disable=raise-missing-from
-                raise codechecker_api_shared.ttypes.RequestFailed(
-                    codechecker_api_shared.ttypes.ErrorCode.DATABASE,
-                    "Failed to get blame information for file id: " + fileId)
+            return get_blame_infos(session, [fileId])[fileId]
 
     @exc_to_thrift_reqfail
     @timeit
