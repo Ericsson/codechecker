@@ -22,7 +22,7 @@ import zlib
 from copy import deepcopy
 from collections import OrderedDict, defaultdict, namedtuple
 from datetime import datetime, timedelta
-from typing import Any, Collection, Mapping, Optional
+from typing import Any, Collection, Mapping
 
 import sqlalchemy
 from sqlalchemy.sql.expression import or_, and_, not_, func, \
@@ -903,17 +903,17 @@ def decode_blame_info(blob: bytes) -> BlameInfo:
 
 def get_blame_infos(
     session: SA_Session,
-    file_ids: Collection[int]
+    file_ids: set[int]
 ) -> dict[int, BlameInfo]:
     """
     Returns the blame information of the given files with a single query.
     Every given file ID is present in the result; files without stored blame
     information get an empty BlameInfo.
     """
-    blame_infos = {file_id: BlameInfo() for file_id in file_ids}
-    if not blame_infos:
-        return blame_infos
+    if not file_ids:
+        return {}
 
+    blame_infos = {file_id: BlameInfo() for file_id in file_ids}
     rows = session.query(File.id, FileContent.blame_info) \
         .join(FileContent, FileContent.content_hash == File.content_hash) \
         .filter(File.id.in_(list(blame_infos))) \
@@ -932,6 +932,79 @@ def get_blame_infos(
                 f"Failed to get blame information for file id: {file_id}")
 
     return blame_infos
+
+
+def filter_blame_info_on_line(
+    blame_info: BlameInfo,
+    line: int
+) -> BlameInfo:
+    """
+    This function returns a BlameInfo that contains filtered blame data at
+    the given source code line.
+    """
+    if blame_info.commits and blame_info.blame:
+        blame_data = [
+            b for b in blame_info.blame
+            if b.startLine <= line <= b.endLine]
+        commit_hash = blame_data[0].commitHash if blame_data else None
+        commit_info = {
+            cHash: commit for cHash, commit
+            in blame_info.commits.items()
+            if cHash == commit_hash}
+        blame_info = BlameInfo(
+            commits=commit_info,
+            blame=blame_data)
+
+    return blame_info
+
+
+def create_report_data(
+    report,
+    filepath: str,
+    analyzer_name: str,
+    checker_name: str,
+    severity,
+    fixed_at: str | None,
+    annotations: dict,
+    report_details: dict[int, ReportDetails],
+    blame_infos: dict[int, BlameInfo]
+) -> ReportData:
+    """
+    Creates a ReportData object. The report parameter is either a Report
+    entity or a result row which has the same column attributes as Report.
+    """
+    review_data = create_review_data(
+        report.review_status,
+        report.review_status_message,
+        report.review_status_author,
+        report.review_status_date,
+        report.review_status_is_in_source)
+
+    blame_info = None
+    if report.id in blame_infos:
+        blame_info = filter_blame_info_on_line(
+            blame_infos[report.id], report.line)
+
+    return ReportData(runId=report.run_id,
+                      bugHash=report.bug_id,
+                      checkedFile=filepath,
+                      checkerMsg=report.checker_message,
+                      reportId=report.id,
+                      fileId=report.file_id,
+                      line=report.line,
+                      column=report.column,
+                      analyzerName=analyzer_name,
+                      checkerId=checker_name,
+                      severity=severity,
+                      reviewData=review_data,
+                      detectionStatus=detection_status_enum(
+                          report.detection_status),
+                      detectedAt=str(report.detected_at),
+                      fixedAt=fixed_at,
+                      bugPathLength=report.path_length,
+                      details=report_details.get(report.id),
+                      blameInfo=blame_info,
+                      annotations=annotations)
 
 
 def get_report_details(
@@ -2404,7 +2477,7 @@ class ThriftRequestHandler:
                         ) if v is not None
                     }
 
-                    results.append(self.__create_report_data(
+                    results.append(create_report_data(
                         row,
                         row.filename,
                         row.analyzer_name,
@@ -2485,7 +2558,7 @@ class ThriftRequestHandler:
                         k: str(v) for k, v in zip(annotation_keys, row[2:])
                         if v is not None}
 
-                    results.append(self.__create_report_data(
+                    results.append(create_report_data(
                         report,
                         filepath,
                         report.checker.analyzer_name,
@@ -2497,55 +2570,6 @@ class ThriftRequestHandler:
                         blame_infos))
 
             return results
-
-    def __create_report_data(
-        self,
-        report,
-        filepath: str,
-        analyzer_name: str,
-        checker_name: str,
-        severity,
-        fixed_at: str | None,
-        annotations: dict,
-        report_details: dict[int, ReportDetails],
-        blame_infos: dict[int, BlameInfo]
-    ) -> ReportData:
-        """
-        Creates a ReportData object. The report parameter is either a Report
-        entity or a result row which has the same column attributes as Report.
-        """
-        review_data = create_review_data(
-            report.review_status,
-            report.review_status_message,
-            report.review_status_author,
-            report.review_status_date,
-            report.review_status_is_in_source)
-
-        blame_info = None
-        if report.id in blame_infos:
-            blame_info = self.__filter_blame_info_on_line(
-                blame_infos[report.id], report.line)
-
-        return ReportData(runId=report.run_id,
-                          bugHash=report.bug_id,
-                          checkedFile=filepath,
-                          checkerMsg=report.checker_message,
-                          reportId=report.id,
-                          fileId=report.file_id,
-                          line=report.line,
-                          column=report.column,
-                          analyzerName=analyzer_name,
-                          checkerId=checker_name,
-                          severity=severity,
-                          reviewData=review_data,
-                          detectionStatus=detection_status_enum(
-                              report.detection_status),
-                          detectedAt=str(report.detected_at),
-                          fixedAt=fixed_at,
-                          bugPathLength=report.path_length,
-                          details=report_details.get(report.id),
-                          blameInfo=blame_info,
-                          annotations=annotations)
 
     def __get_details_and_blame(
         self,
@@ -2584,34 +2608,10 @@ class ThriftRequestHandler:
             # path element, filtered to the line where the element starts.
             for details in report_details.values():
                 for elem in [*details.pathEvents, *details.executionPath]:
-                    elem.blameInfo = self.__filter_blame_info_on_line(
+                    elem.blameInfo = filter_blame_info_on_line(
                         file_blames[elem.fileId], elem.startLine)
 
         return report_details, blame_infos
-
-    def __filter_blame_info_on_line(
-        self,
-        blame_info: BlameInfo,
-        line: int
-    ) -> BlameInfo:
-        """
-        This function returns a BlameInfo that contains filtered blame data at
-        the given source code line.
-        """
-        if blame_info.commits and blame_info.blame:
-            blame_data = [
-                b for b in blame_info.blame
-                if b.startLine <= line <= b.endLine]
-            commit_hash = blame_data[0].commitHash if blame_data else None
-            commit_info = {
-                cHash: commit for cHash, commit
-                in blame_info.commits.items()
-                if cHash == commit_hash}
-            blame_info = BlameInfo(
-                commits=commit_info,
-                blame=blame_data)
-
-        return blame_info
 
     @exc_to_thrift_reqfail
     @timeit
@@ -3291,7 +3291,7 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-            return get_blame_infos(session, [fileId])[fileId]
+            return get_blame_infos(session, {fileId})[fileId]
 
     @exc_to_thrift_reqfail
     @timeit
