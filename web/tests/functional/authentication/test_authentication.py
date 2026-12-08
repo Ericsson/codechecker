@@ -542,9 +542,9 @@ class DictAuth(unittest.TestCase):
                 .get('session_token', None)
             self.assertIsNotNone(session_token,
                                  "Valid credentials didn't give us a token!")
-            client = env.setup_viewer_client(self._test_workspace,
-                                             session_token=session_token)
-            return client.allowsStoringAnalysisStatistics()
+            client = env.setup_auth_client(self._test_workspace,
+                                           session_token=session_token)
+            return client.hasPermission(Permission.SUPERUSER, "")
 
         try:
             # Claim is a list containing the privileged group.
