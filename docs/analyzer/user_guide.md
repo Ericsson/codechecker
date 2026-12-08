@@ -922,6 +922,21 @@ compilation error on the underlying Clang invocation.
 
 
 #### Bazel
+For analyzing [Bazel](https://www.bazel.build/) projects, the recommended way
+is the dedicated
+[Bazel rules for CodeChecker](https://github.com/Ericsson/rules_codechecker)
+(`rules_codechecker`). They run CodeChecker as part of your Bazel build, so no
+build logging is needed. To get started, see its
+[Getting Started](https://github.com/Ericsson/rules_codechecker/blob/main/docs/getting-started.md)
+guide.
+
+If you only need a compilation database (`compile_commands.json`) of a Bazel
+project, see [bazel-compile-commands](../tools/bazel.md) or the
+`compile_commands()` rule of `rules_codechecker`.
+
+Alternatively, you can log the compiler calls made by Bazel with
+`CodeChecker log`, as described below.
+
 Do the following steps to log compiler calls made by
 [Bazel](https://www.bazel.build/) using CodeChecker.
 
