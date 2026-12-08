@@ -1,4 +1,10 @@
 # Bazel compilation database generator
+
+> [!NOTE]
+> To analyze Bazel projects with CodeChecker, use the dedicated
+> [Bazel rules for CodeChecker](https://github.com/Ericsson/rules_codechecker),
+> which run the analysis as part of your Bazel build and also provide a
+> `compile_commands()` rule.
 `bazel-compile-commands` is a python tool which generates compilation database
 (`compile_commands.json` file) from Bazel build command.
 
