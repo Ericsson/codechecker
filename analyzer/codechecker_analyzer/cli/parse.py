@@ -624,6 +624,7 @@ def main(args):
             context.path_plist_to_html_dist,
             context.checker_labels)
 
+    file_reports_list = []
     for dir_path, file_paths in report_file.analyzer_result_files(args.input):
         review_status_cfg = os.path.join(dir_path, 'review_status.yaml')
         if os.path.lexists(review_status_cfg):
@@ -685,20 +686,25 @@ def main(args):
                     report.trim_path_prefixes(trim_path_prefixes)
 
             all_reports.extend(reports)
+            file_reports_list.append((file_path, reports, metadata))
 
-            # Print reports continously.
-            if not export:
-                file_report_map = plaintext.get_file_report_map(
-                    reports, file_path, metadata)
-                plaintext.convert(
-                    review_status_handler,
-                    file_report_map, processed_file_paths, print_steps)
-            elif export == 'html':
-                assert html_builder and output_dir_path
-                print(f"Parsing input file '{file_path}'.")
-                report_to_html.convert(
-                    file_path, reports, output_dir_path,
-                    html_builder)
+    if changed_files:
+        reports_helper.dump_changed_files(changed_files)
+        sys.exit(1)
+
+    for file_path, reports, metadata in file_reports_list:
+        if not export:
+            file_report_map = plaintext.get_file_report_map(
+                reports, file_path, metadata)
+            plaintext.convert(
+                review_status_handler,
+                file_report_map, processed_file_paths, print_steps)
+        elif export == 'html':
+            assert html_builder and output_dir_path
+            print(f"Parsing input file '{file_path}'.")
+            report_to_html.convert(
+                file_path, reports, output_dir_path,
+                html_builder)
 
     for warning in review_status_handler.source_comment_warnings():
         LOG.warning(warning)
@@ -726,8 +732,6 @@ def main(args):
         output_path = get_output_file_path("reports.baseline")
         if output_path:
             baseline.write(output_path, baseline_data)
-
-    reports_helper.dump_changed_files(changed_files)
 
     input_dir = args.input[0]
     compile_cmd_json = os.path.join(input_dir, "compile_cmd.json")
