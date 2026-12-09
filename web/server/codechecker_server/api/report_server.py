@@ -914,15 +914,15 @@ def get_blame_infos(
         return {}
 
     blame_infos = {file_id: BlameInfo() for file_id in file_ids}
+    # Filter rows and drop any which' blame info is None or ''.
     rows = session.query(File.id, FileContent.blame_info) \
         .join(FileContent, FileContent.content_hash == File.content_hash) \
         .filter(File.id.in_(list(blame_infos))) \
+        .filter(FileContent.blame_info.isnot(None)) \
+        .filter(func.length(FileContent.blame_info) > 0) \
         .all()
 
     for file_id, blame in rows:
-        if not blame:
-            continue
-
         try:
             blame_infos[file_id] = decode_blame_info(blame)
         except Exception:
