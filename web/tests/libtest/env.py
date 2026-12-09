@@ -353,6 +353,9 @@ def test_env(test_workspace):
     base_env['PATH'] = os.path.join(codechecker_package(), 'bin') + \
         ':' + base_env['PATH']
     base_env['HOME'] = test_workspace
+    # Run the servers in a timezone that is not UTC and has DST, so mixing up
+    # local time and UTC makes the tests fail.
+    base_env['TZ'] = 'Europe/Budapest'
     return base_env
 
 
@@ -604,7 +607,8 @@ def insert_oauth_session(session_alchemy,
         with DBSession(session_alchemy) as session:
 
             if expires_at is None:
-                expires_at = (datetime.datetime.now() +
+                expires_at = (datetime.datetime.now(datetime.timezone.utc)
+                              .replace(tzinfo=None) +
                               datetime.timedelta(minutes=15))
 
             oauth_session_entry = OAuthSession(state=state,

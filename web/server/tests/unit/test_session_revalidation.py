@@ -18,9 +18,11 @@ which worker last refreshed the shared record.
 """
 
 import unittest
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from codechecker_server.session_manager import _Session
+
+from .timezone_utils import utc_now
 
 
 class _FakeQuery:
@@ -93,7 +95,7 @@ def _make_session(database, refresh_time=60, session_lifetime=300,
 
 
 def _ago(seconds):
-    return datetime.now() - timedelta(seconds=seconds)
+    return utc_now() - timedelta(seconds=seconds)
 
 
 class SessionRevalidationTest(unittest.TestCase):
@@ -128,7 +130,7 @@ class RefreshThrottleTest(unittest.TestCase):
         """Inside the refresh window the cached session is trusted without a
         database round-trip -- even if the record has since been deleted."""
         db = _make_db_factory(None)  # record already gone
-        sess = _make_session(db, refresh_time=60, last_access=datetime.now())
+        sess = _make_session(db, refresh_time=60, last_access=utc_now())
         self.assertTrue(sess.revalidate())
         self.assertEqual(db.calls["count"], 0)
 
@@ -138,7 +140,7 @@ class RefreshThrottleTest(unittest.TestCase):
         shared record recently, so the next in-window request does NOT hit
         the database."""
         # Record was refreshed moments ago by another worker.
-        db = _make_db_factory(_FakeRecord(datetime.now()))
+        db = _make_db_factory(_FakeRecord(utc_now()))
         sess = _make_session(db, refresh_time=60, last_access=_ago(120))
 
         self.assertTrue(sess.revalidate())
@@ -150,7 +152,7 @@ class RefreshThrottleTest(unittest.TestCase):
     def test_db_write_skipped_when_record_recent(self):
         """The DB last_access write is skipped when another worker refreshed
         it recently, but the local timestamp still advances."""
-        db = _make_db_factory(_FakeRecord(datetime.now()))
+        db = _make_db_factory(_FakeRecord(utc_now()))
         sess = _make_session(db, refresh_time=60, last_access=_ago(120))
         self.assertTrue(sess.revalidate())
         self.assertFalse(db.transaction.committed)
