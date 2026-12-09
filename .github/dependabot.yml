@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Web UI (Vue) dependencies.
+  - package-ecosystem: "npm"
+    directory: "/web/server/vue-cli"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "[gui]"
+    groups:
+      # Minor and patch updates arrive in a single weekly PR. Major updates
+      # are not grouped, so they get their own PR and are reviewed separately.
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
