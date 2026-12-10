@@ -13,6 +13,7 @@ https://github.com/Ericsson/codechecker/issues/4992).
 """
 
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -87,6 +88,34 @@ class ExampleFlagTest(unittest.TestCase):
                 cli.main()
 
         self.assertEqual(ctx.exception.code, 2)
+
+
+class EmptyInputDirectoryTest(unittest.TestCase):
+    """
+    An existing directory that holds no files is an input mistake, and it
+    must be reported as one, the same way a non-existent path already is.
+    """
+
+    def test_empty_directory_exits_with_an_error(self):
+        """
+        Pointing the tool at an empty directory should log an error and
+        exit 1 instead of raising an AssertionError out of argparse, which
+        under 'python -O' is stripped and leaves the tool reporting success
+        with an empty output directory.
+        """
+        with tempfile.TemporaryDirectory() as empty_dir, \
+                tempfile.TemporaryDirectory() as out_dir:
+            argv = ['report-converter', empty_dir, '-o', out_dir,
+                    '-t', 'clang-tidy']
+            with patch('sys.argv', argv), \
+                    patch.object(cli.LOG, 'error') as log_error:
+                with self.assertRaises(SystemExit) as ctx:
+                    cli.main()
+
+        self.assertEqual(ctx.exception.code, 1)
+        log_error.assert_called_once()
+        self.assertIn('No files found', log_error.call_args[0][0])
+        self.assertIn(empty_dir, log_error.call_args[0][1])
 
 
 if __name__ == "__main__":
