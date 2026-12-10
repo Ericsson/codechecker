@@ -54,6 +54,11 @@ def format_main_report(report: Report) -> str:
 
     line = line.replace('\t', '  ')
 
+    # The marker has to start a new line even if the reported line is the last
+    # line of a source file which doesn't end with a newline.
+    if not line.endswith('\n'):
+        line += '\n'
+
     return f"{line}{marker_line}^"
 
 
