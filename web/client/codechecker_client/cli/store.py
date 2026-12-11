@@ -38,7 +38,8 @@ from codechecker_report_converter import twodim
 from codechecker_report_converter.report import Report, report_file, \
     reports as reports_helper, statistics as report_statistics
 from codechecker_report_converter.report.hash import get_report_path_hash
-from codechecker_report_converter.report.parser.base import AnalyzerInfo
+from codechecker_report_converter.report.parser.base import AnalyzerInfo, \
+    AnalyzerResultFileError
 
 try:
     from codechecker_client.blame_info import assemble_blame_info
@@ -424,10 +425,17 @@ def filter_source_files_with_comments(
 def get_reports(
     analyzer_result_file_path: str,
     checker_labels: CheckerLabels
-) -> list[Report]:
-    """ Get reports from the given analyzer result file. """
-    reports = report_file.get_reports(
-        analyzer_result_file_path, checker_labels)
+) -> list[Report] | None:
+    """
+    Get reports from the given analyzer result file. Returns None if the
+    file can not be parsed.
+    """
+    try:
+        reports = report_file.get_reports(
+            analyzer_result_file_path, checker_labels, raise_on_error=True)
+    except AnalyzerResultFileError:
+        return None
+
     # If CppCheck is ran natively (without CodeChecker), it generates a '0'
     # value for the report hash by default. We used to correct this during the
     # store operation, but we no longer accept plists that are not compliant
@@ -445,8 +453,12 @@ def parse_analyzer_result_files(
     checker_labels: CheckerLabels,
     jobs: int = cpu_count()
 ) -> AnalyzerResultFileReports:
-    """ Get reports from the given analyzer result files. """
+    """
+    Get reports from the given analyzer result files. Exits with an error if
+    any of the files can not be parsed.
+    """
     analyzer_result_file_reports: AnalyzerResultFileReports = defaultdict(list)
+    invalid_files = []
 
     ctx = nullcontext() if jobs == 1 else Pool(max_workers=jobs)
 
@@ -459,7 +471,20 @@ def parse_analyzer_result_files(
                 analyzer_result_files))):
             LOG.debug(f"[{idx}/{len(analyzer_result_files)}] "
                       f"Parsed '{file_path}' ...")
+            if reports is None:
+                invalid_files.append(file_path)
+                continue
+
             analyzer_result_file_reports[file_path] = reports
+
+    # Storing the other files would create a run in which the reports of the
+    # invalid files are missing, so they would be marked as resolved.
+    if invalid_files:
+        LOG.error("Failed to parse the following analyzer result file(s), "
+                  "nothing was stored:\n  %s\nPlease fix or remove these "
+                  "files, or analyze the project again.",
+                  "\n  ".join(sorted(invalid_files)))
+        sys.exit(1)
 
     return analyzer_result_file_reports
 
