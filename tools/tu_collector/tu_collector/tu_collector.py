@@ -253,11 +253,13 @@ def __gather_dependencies(
         output = subprocess.check_output(
             command,
             cwd=build_dir,
+            stderr=subprocess.PIPE,
             encoding="utf-8",
             errors="replace")
         rc = 0
     except subprocess.CalledProcessError as ex:
-        output, rc = ex.output, ex.returncode
+        # The compiler explains the failure on stderr only.
+        output, rc = ex.stderr or ex.output, ex.returncode
     except OSError as oerr:
         output, rc = oerr.strerror or "", oerr.errno or 0
 
