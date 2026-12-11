@@ -71,6 +71,7 @@ from ..database.run_db_model import \
     Report, ReportAnnotations, ReportAnalysisInfo, \
     ReportPathData, ReportPathDataFile, \
     ReviewStatus, Run, RunHistory, RunHistoryAnalysisInfo, RunLock, \
+    RunLabel, RunToRunLabel, \
     SourceComponent, SourceComponentFile, FilterPreset
 
 from .common import exc_to_thrift_reqfail
@@ -451,6 +452,17 @@ def process_report_filter(
 
         if OR:
             AND.append(or_(*OR))
+
+    if getattr(report_filter, 'runLabels', None):
+        unique_labels = list(set(report_filter.runLabels))
+        run_ids_with_all_labels = (
+            session.query(RunToRunLabel.run_id)
+            .join(RunLabel, RunLabel.id == RunToRunLabel.run_label_id)
+            .filter(RunLabel.label_name.in_(unique_labels))
+            .group_by(RunToRunLabel.run_id)
+            .having(func.count(RunLabel.id.distinct()) == len(unique_labels))
+        )
+        AND.append(Report.run_id.in_(run_ids_with_all_labels))
 
     filter_expr = and_(*AND) if AND else true()
     return filter_expr, join_tables
@@ -846,6 +858,17 @@ def process_run_filter(session, query, run_filter):
                 escape_like(name, '\\'))), escape='\\') for
                 name in run_filter.names]
             query = query.filter(or_(*OR))
+
+    if getattr(run_filter, 'labels', None):
+        for lbl in run_filter.labels:
+            pattern = conv(escape_like(lbl, '\\'))
+            query = query.filter(
+                Run.id.in_(
+                    session.query(RunToRunLabel.run_id)
+                    .join(RunLabel, RunLabel.id == RunToRunLabel.run_label_id)
+                    .filter(RunLabel.label_name.ilike(pattern, escape='\\'))
+                )
+            )
 
     if run_filter.beforeTime:
         date = datetime.fromtimestamp(run_filter.beforeTime)
@@ -4893,3 +4916,185 @@ class ThriftRequestHandler:
             session.close()
 
             return True
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def getRunLabelsForRun(self, runId: int) -> list[str]:
+        """
+        Returns a list of labels the run identified with runId has.
+        """
+        self.__require_view()
+
+        with DBSession(self._Session) as session:
+            stmt = (
+                select(RunLabel.label_name)
+                .join(
+                    RunToRunLabel,
+                    RunToRunLabel.run_label_id == RunLabel.id,
+                )
+                .where(RunToRunLabel.run_id == runId)
+                .order_by(RunLabel.label_name)
+            )
+            return list(session.scalars(stmt).all())
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def getRunLabels(self, labelFilter: str | None = None) -> list[str]:
+        """
+        Returns a list of labels which contain labelFilter as a substring.
+        If labelFilter is empty or None, all existing unique labels are
+        returned.
+        """
+        self.__require_view()
+
+        with DBSession(self._Session) as session:
+            # Query label names with optional case-insensitive substring filter
+            # (escaping SQL LIKE wildcards) and alphabetical ordering.
+            query = session.query(RunLabel.label_name)
+
+            if labelFilter:
+                pattern = '%' + escape_like(labelFilter, '\\') + '%'
+                query = query.filter(
+                    RunLabel.label_name.ilike(conv(pattern), escape='\\'))
+
+            return [
+                label_name
+                for label_name, in query.order_by(RunLabel.label_name).all()
+            ]
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def addRunLabel(
+        self, runFilter: RunFilter, label: str, description: str | None
+    ) -> None:
+        """
+        Adds a label called label to all runs matching the runFilter.
+        """
+        self.__require_access()
+
+        label = label.strip()
+        if not label:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Label name cannot be empty!")
+
+        if any(c.isspace() for c in label):
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Label name cannot contain whitespaces!")
+
+        with DBSession(self._Session) as session:
+            run_ids = get_run_ids_for_filter(session, runFilter)
+            if not run_ids:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    "No matching run found!")
+
+            label_entry = session.query(RunLabel) \
+                .filter(RunLabel.label_name == label) \
+                .one_or_none()
+
+            if not label_entry:
+                label_entry = RunLabel(label_name=label,
+                                       description=description)
+                session.add(label_entry)
+                session.flush()
+
+            stmt = (
+                select(RunToRunLabel.run_id)
+                .where(
+                    RunToRunLabel.run_label_id == label_entry.id,
+                    RunToRunLabel.run_id.in_(run_ids),
+                )
+            )
+            already_linked_run_ids = set(session.scalars(stmt).all())
+
+            new_links = [
+                RunToRunLabel(
+                    run_id=run_id,
+                    run_label_id=label_entry.id,
+                )
+                for run_id in run_ids
+                if run_id not in already_linked_run_ids
+            ]
+
+            if new_links:
+                session.add_all(new_links)
+
+            session.commit()
+            LOG.debug("Label '%s' added to runs: %s by '%s'.",
+                      label, run_ids, self._get_username())
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def removeRunLabelFromRuns(
+        self, runFilter: RunFilter, label: str
+            ) -> None:
+        """
+        Removes the label from all runs matching the runFilter without deleting
+        the label itself.
+        """
+        self.__require_access()
+
+        label = label.strip()
+        if not label:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Label name cannot be empty!")
+
+        with DBSession(self._Session) as session:
+            run_ids = get_run_ids_for_filter(session, runFilter)
+            if not run_ids:
+                return
+
+            label_entry = session.query(RunLabel) \
+                .filter(RunLabel.label_name == label) \
+                .one_or_none()
+
+            if not label_entry:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    f"Label '{label}' does not exist!")
+
+            session.query(RunToRunLabel) \
+                .filter(
+                    RunToRunLabel.run_label_id == label_entry.id,
+                    RunToRunLabel.run_id.in_(run_ids)
+                ).delete(synchronize_session=False)
+
+            session.commit()
+            LOG.debug("Label '%s' removed from runs: %s by '%s'.",
+                      label, run_ids, self._get_username())
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def removeRunLabel(self, label: str) -> None:
+        """
+        Removes the given label and all its associations from runs.
+        """
+        self.__require_access()
+
+        label = label.strip()
+        if not label:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Label name cannot be empty!")
+
+        with DBSession(self._Session) as session:
+            label_entry = session.query(RunLabel) \
+                .filter(RunLabel.label_name == label) \
+                .one_or_none()
+
+            if not label_entry:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    f"Label '{label}' does not exist!")
+
+            session.query(RunToRunLabel) \
+                .filter(RunToRunLabel.run_label_id == label_entry.id) \
+                .delete(synchronize_session=False)
+
+            session.delete(label_entry)
+            session.commit()
+            LOG.debug("Label '%s' and its run associations removed by '%s'.",
+                      label, self._get_username())
