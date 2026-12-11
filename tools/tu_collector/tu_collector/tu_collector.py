@@ -233,7 +233,9 @@ def __gather_dependencies(
         command[command.index(compiler)] = clang_fallback
         compiler = clang_fallback
 
-    command = [compiler, '-E', '-M', '-MT', '__dummy'] \
+    # -w: build flags like -c are unused here, and -Werror would turn the
+    # resulting warnings into errors that abort the dependency listing.
+    command = [compiler, '-E', '-M', '-MT', '__dummy', '-w'] \
         + command[command.index(compiler) + 1:]
 
     # Remove empty arguments

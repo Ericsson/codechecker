@@ -62,6 +62,22 @@ class TUCollectorTest(unittest.TestCase):
 
         self.assertIn('compilation_database.json', files)
 
+    def test_werror_with_unused_flags(self):
+        action = {
+            'directory': self._test_proj_dir,
+            'command': 'clang -c -Werror -o /dev/null main.c',
+            'file': 'main.c'}
+
+        with tempfile.NamedTemporaryFile(suffix='.zip') as zip_file:
+            tu_collector.zip_tu_files(zip_file.name, [action])
+
+            with zipfile.ZipFile(zip_file.name) as archive:
+                files = archive.namelist()
+
+        self.assertNotIn('no-sources', files)
+        self.assertTrue(any(
+            [path.endswith(os.path.join('/', 'main.c')) for path in files]))
+
     def test_ctu_collection(self):
         with tempfile.TemporaryDirectory() as ctu_deps_dir:
             ctu_action = next(filter(lambda ba: ba['file'] == 'ctu.cpp',
