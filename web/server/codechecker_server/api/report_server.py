@@ -959,11 +959,11 @@ def filter_blame_info_on_line(
 
 
 def create_report_data(
-    report,
+    report: Any,
     filepath: str,
     analyzer_name: str,
     checker_name: str,
-    severity,
+    severity: int,
     fixed_at: str | None,
     annotations: dict,
     report_details: dict[int, ReportDetails],
@@ -1215,7 +1215,7 @@ def apply_annotation_having(
     query: Query,
     annotation_filters: Collection[Any],
     annotation_cols: Mapping[str, Any]
-):
+) -> Query:
     """
     Add HAVING clause to the query which filters the reports by the given
     report annotation filters.
@@ -2573,7 +2573,7 @@ class ThriftRequestHandler:
 
     def __get_details_and_blame(
         self,
-        session,
+        session: SA_Session,
         report_file_ids: list[tuple[int, int]],
         extended_blame_info: bool
     ) -> tuple[dict[int, ReportDetails], dict[int, BlameInfo]]:
