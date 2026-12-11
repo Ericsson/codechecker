@@ -65,7 +65,7 @@ class TUCollectorTest(unittest.TestCase):
     def test_werror_with_unused_flags(self):
         action = {
             'directory': self._test_proj_dir,
-            'command': 'clang -c -Werror -o /dev/null main.c',
+            'command': 'clang -c -Werror -L. -o /dev/null main.c',
             'file': 'main.c'}
 
         with tempfile.NamedTemporaryFile(suffix='.zip') as zip_file:
