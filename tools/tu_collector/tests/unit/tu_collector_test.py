@@ -81,7 +81,7 @@ class TUCollectorTest(unittest.TestCase):
     def test_failure_reason_recorded(self):
         action = {
             'directory': self._test_proj_dir,
-            'command': 'gcc -I/nonexistent -include missing.h main.c',
+            'command': 'gcc -include missing.h main.c',
             'file': 'main.c'}
 
         with tempfile.NamedTemporaryFile(suffix='.zip') as zip_file:

@@ -259,7 +259,7 @@ def __gather_dependencies(
         rc = 0
     except subprocess.CalledProcessError as ex:
         # The compiler explains the failure on stderr only.
-        output, rc = ex.stderr or ex.output, ex.returncode
+        output, rc = ex.stderr or ex.output or str(ex), ex.returncode
     except OSError as oerr:
         output, rc = oerr.strerror or "", oerr.errno or 0
 
