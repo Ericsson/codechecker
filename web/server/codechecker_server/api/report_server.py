@@ -22,12 +22,12 @@ import zlib
 from copy import deepcopy
 from collections import OrderedDict, defaultdict, namedtuple
 from datetime import datetime, timedelta
-from typing import Any, Collection
+from typing import Any, Collection, Mapping
 
 import sqlalchemy
 from sqlalchemy.sql.expression import or_, and_, not_, func, \
     asc, desc, union_all, select, bindparam, literal_column, cast, true
-from sqlalchemy.orm import contains_eager, Session as SA_Session
+from sqlalchemy.orm import contains_eager, Query, Session as SA_Session
 from sqlalchemy.types import ARRAY, String
 
 import codechecker_api.python.shared as codechecker_api_shared
@@ -874,6 +874,139 @@ def process_run_filter(session, query, run_filter):
     return query
 
 
+def decode_blame_info(blob: bytes) -> BlameInfo:
+    """
+    Decodes the compressed blame information stored in the database.
+    """
+    blame_info = json.loads(
+        zlib.decompress(blob).decode('utf-8', errors='ignore'))
+
+    commits = {
+        commitHash: Commit(
+            author=CommitAuthor(
+                name=commit["author"]["name"],
+                email=commit["author"]["email"]),
+            summary=commit["summary"],
+            message=html.escape(commit["message"]),
+            committedDateTime=commit["committed_datetime"],
+        )
+        for commitHash, commit in blame_info["commits"].items()
+    }
+
+    blame_data = [BlameData(
+        startLine=b["from"],
+        endLine=b["to"],
+        commitHash=b["commit"]) for b in blame_info["blame"]]
+
+    return BlameInfo(commits=commits, blame=blame_data)
+
+
+def get_blame_infos(
+    session: SA_Session,
+    file_ids: set[int]
+) -> dict[int, BlameInfo]:
+    """
+    Returns the blame information of the given files with a single query.
+    Every given file ID is present in the result; files without stored blame
+    information get an empty BlameInfo.
+    """
+    if not file_ids:
+        return {}
+
+    blame_infos = {file_id: BlameInfo() for file_id in file_ids}
+    # Filter rows and drop any which' blame info is None or ''.
+    rows = session.query(File.id, FileContent.blame_info) \
+        .join(FileContent, FileContent.content_hash == File.content_hash) \
+        .filter(File.id.in_(list(blame_infos))) \
+        .filter(FileContent.blame_info.isnot(None)) \
+        .filter(func.length(FileContent.blame_info) > 0) \
+        .all()
+
+    for file_id, blame in rows:
+        try:
+            blame_infos[file_id] = decode_blame_info(blame)
+        except Exception:
+            # pylint: disable=raise-missing-from
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                f"Failed to get blame information for file id: {file_id}")
+
+    return blame_infos
+
+
+def filter_blame_info_on_line(
+    blame_info: BlameInfo,
+    line: int
+) -> BlameInfo:
+    """
+    This function returns a BlameInfo that contains filtered blame data at
+    the given source code line.
+    """
+    if blame_info.commits and blame_info.blame:
+        blame_data = [
+            b for b in blame_info.blame
+            if b.startLine <= line <= b.endLine]
+        commit_hash = blame_data[0].commitHash if blame_data else None
+        commit_info = {
+            cHash: commit for cHash, commit
+            in blame_info.commits.items()
+            if cHash == commit_hash}
+        blame_info = BlameInfo(
+            commits=commit_info,
+            blame=blame_data)
+
+    return blame_info
+
+
+def create_report_data(
+    report: Any,
+    filepath: str,
+    analyzer_name: str,
+    checker_name: str,
+    severity: int,
+    fixed_at: str | None,
+    annotations: dict,
+    report_details: dict[int, ReportDetails],
+    blame_infos: dict[int, BlameInfo]
+) -> ReportData:
+    """
+    Creates a ReportData object. The report parameter is either a Report
+    entity or a result row which has the same column attributes as Report.
+    """
+    review_data = create_review_data(
+        report.review_status,
+        report.review_status_message,
+        report.review_status_author,
+        report.review_status_date,
+        report.review_status_is_in_source)
+
+    blame_info = None
+    if report.id in blame_infos:
+        blame_info = filter_blame_info_on_line(
+            blame_infos[report.id], report.line)
+
+    return ReportData(runId=report.run_id,
+                      bugHash=report.bug_id,
+                      checkedFile=filepath,
+                      checkerMsg=report.checker_message,
+                      reportId=report.id,
+                      fileId=report.file_id,
+                      line=report.line,
+                      column=report.column,
+                      analyzerName=analyzer_name,
+                      checkerId=checker_name,
+                      severity=severity,
+                      reviewData=review_data,
+                      detectionStatus=detection_status_enum(
+                          report.detection_status),
+                      detectedAt=str(report.detected_at),
+                      fixedAt=fixed_at,
+                      bugPathLength=report.path_length,
+                      details=report_details.get(report.id),
+                      blameInfo=blame_info,
+                      annotations=annotations)
+
+
 def get_report_details(
     session: SA_Session,
     report_ids: list[int]
@@ -1076,6 +1209,26 @@ def get_sort_map(sort_types, is_unique=False):
         sort_types = [SortMode(SortType.SEVERITY, Order.DESC)]
 
     return sort_types, sort_type_map, order_type_map
+
+
+def apply_annotation_having(
+    query: Query,
+    annotation_filters: Collection[Any],
+    annotation_cols: Mapping[str, Any]
+) -> Query:
+    """
+    Add HAVING clause to the query which filters the reports by the given
+    report annotation filters.
+    """
+    annotations = defaultdict(list)
+    for annotation in annotation_filters:
+        annotations[annotation.first].append(annotation.second)
+
+    OR = []
+    for key, values in annotations.items():
+        OR.extend([annotation_cols[key].ilike(conv(v)) for v in values])
+
+    return query.having(or_(*OR))
 
 
 def sort_results_query(query, sort_types, sort_type_map, order_type_map,
@@ -2165,7 +2318,8 @@ class ThriftRequestHandler:
     @exc_to_thrift_reqfail
     @timeit
     def getRunResults(self, run_ids, limit, offset, sort_types,
-                      report_filter, cmp_data, get_details):
+                      report_filter, cmp_data, get_details,
+                      extended_blame_info):
         self.__require_view()
 
         limit = verify_limit_range(limit)
@@ -2240,6 +2394,9 @@ class ThriftRequestHandler:
                          report_annotation_types[col]["db"])))) \
                             .label(f"annotation_{col}")
 
+            report_details = {}
+            blame_infos = {}
+
             if report_filter.isUnique:
                 # A report annotation filter cannot be set in WHERE clause if
                 # we use annotation parameters in aggregate functions to
@@ -2285,15 +2442,8 @@ class ThriftRequestHandler:
                 sub_query = sub_query.group_by(Report.id, File.id, Checker.id)
 
                 if annotations_backup:
-                    annotations = defaultdict(list)
-                    for annotation in annotations_backup:
-                        annotations[annotation.first].append(annotation.second)
-
-                    OR = []
-                    for key, values in annotations.items():
-                        OR.extend([annotation_cols[key].ilike(conv(v))
-                                   for v in values])
-                    sub_query = sub_query.having(or_(*OR))
+                    sub_query = apply_annotation_having(
+                        sub_query, annotations_backup, annotation_cols)
 
                 sub_query = sort_results_query(sub_query,
                                                sort_types,
@@ -2310,59 +2460,33 @@ class ThriftRequestHandler:
                 query_result = [QueryResult(*row) for row in q.all()]
 
                 # Get report details if it is required.
-                report_details = {}
-                blame_infos = {}
-
                 if get_details and query_result:
-                    report_ids = []
-
-                    for r in query_result:
-                        report_ids.append(r.id)
-                        blame_infos[r.id] = self.getBlameInfo(r.file_id)
-
-                    report_details = get_report_details(session, report_ids)
+                    report_details, blame_infos = self.__get_details_and_blame(
+                        session,
+                        [(r.id, r.file_id) for r in query_result],
+                        extended_blame_info)
 
                 for row in query_result:
                     annotations = {
                         k: v for k, v in zip(
                             annotation_keys,
-                            [getattr(row, 'annotation_testcase', None),
-                             getattr(row, 'annotation_timestamp', None)]
-                            ) if v is not None}
+                            [
+                                getattr(row, "annotation_testcase", None),
+                                getattr(row, "annotation_timestamp", None)
+                            ]
+                        ) if v is not None
+                    }
 
-                    review_data = create_review_data(
-                        row.review_status,
-                        row.review_status_message,
-                        row.review_status_author,
-                        row.review_status_date,
-                        row.review_status_is_in_source)
-
-                    blame_info = None
-                    if row.id in blame_infos:
-                        blame_info = self.__filter_blame_info_on_line(
-                            blame_infos[row.id], row.line)
-
-                    results.append(
-                        ReportData(runId=row.run_id,
-                                   bugHash=row.bug_id,
-                                   checkedFile=row.filename,
-                                   checkerMsg=row.checker_message,
-                                   reportId=row.id,
-                                   fileId=row.file_id,
-                                   line=row.line,
-                                   column=row.column,
-                                   analyzerName=row.analyzer_name,
-                                   checkerId=row.checker_name,
-                                   severity=row.severity,
-                                   reviewData=review_data,
-                                   detectionStatus=detection_status_enum(
-                                    row.detection_status),
-                                   detectedAt=str(row.detected_at),
-                                   fixedAt=str(row.fixed_at),
-                                   bugPathLength=row.path_length,
-                                   details=report_details.get(row.id),
-                                   blameInfo=blame_info,
-                                   annotations=annotations))
+                    results.append(create_report_data(
+                        row,
+                        row.filename,
+                        row.analyzer_name,
+                        row.checker_name,
+                        row.severity,
+                        str(row.fixed_at),
+                        annotations,
+                        report_details,
+                        blame_infos))
             else:  # not is_unique
                 filter_expression, join_tables = process_report_filter(
                     session, run_ids, report_filter, cmp_data,
@@ -2412,32 +2536,21 @@ class ThriftRequestHandler:
                 q = q.order_by(Report.id)
 
                 if report_filter.annotations:
-                    annotations = defaultdict(list)
-                    for annotation in report_filter.annotations:
-                        annotations[annotation.first].append(annotation.second)
-
-                    OR = []
-                    for key, values in annotations.items():
-                        OR.extend([annotation_cols[key].ilike(conv(v))
-                                   for v in values])
-                    q = q.having(or_(*OR))
+                    q = apply_annotation_having(
+                        q, report_filter.annotations, annotation_cols)
 
                 q = q.limit(limit).offset(offset)
 
                 query_result = q.all()
 
                 # Get report details if it is required.
-                report_details = {}
-                blame_infos = {}
-
                 if get_details and query_result:
-                    report_ids = []
-
-                    for r in query_result:
-                        report_ids.append(r[0].id)
-                        blame_infos[r[0].id] = self.getBlameInfo(r[0].file_id)
-
-                    report_details = get_report_details(session, report_ids)
+                    report_details, blame_infos = self.__get_details_and_blame(
+                        session,
+                        [
+                            (r[0].id, r[0].file_id) for r in query_result
+                        ],
+                        extended_blame_info)
 
                 for row in query_result:
                     report, filepath = row[0], row[1]
@@ -2445,66 +2558,60 @@ class ThriftRequestHandler:
                         k: str(v) for k, v in zip(annotation_keys, row[2:])
                         if v is not None}
 
-                    review_data = create_review_data(
-                        report.review_status,
-                        report.review_status_message,
-                        report.review_status_author,
-                        report.review_status_date,
-                        report.review_status_is_in_source)
-
-                    blame_info = None
-                    if report.id in blame_infos:
-                        blame_info = self.__filter_blame_info_on_line(
-                            blame_infos[report.id], report.line)
-
-                    results.append(
-                        ReportData(runId=report.run_id,
-                                   bugHash=report.bug_id,
-                                   checkedFile=filepath,
-                                   checkerMsg=report.checker_message,
-                                   reportId=report.id,
-                                   fileId=report.file_id,
-                                   line=report.line,
-                                   column=report.column,
-                                   analyzerName=report.checker.analyzer_name,
-                                   checkerId=report.checker.checker_name,
-                                   severity=report.checker.severity,
-                                   reviewData=review_data,
-                                   detectionStatus=detection_status_enum(
-                                       report.detection_status),
-                                   detectedAt=str(report.detected_at),
-                                   fixedAt=str(report.fixed_at) if
-                                   report.fixed_at else None,
-                                   bugPathLength=report.path_length,
-                                   details=report_details.get(report.id),
-                                   blameInfo=blame_info,
-                                   annotations=annotations))
+                    results.append(create_report_data(
+                        report,
+                        filepath,
+                        report.checker.analyzer_name,
+                        report.checker.checker_name,
+                        report.checker.severity,
+                        str(report.fixed_at) if report.fixed_at else None,
+                        annotations,
+                        report_details,
+                        blame_infos))
 
             return results
 
-    def __filter_blame_info_on_line(
+    def __get_details_and_blame(
         self,
-        blame_info: BlameInfo,
-        line: int
-    ) -> BlameInfo:
+        session: SA_Session,
+        report_file_ids: list[tuple[int, int]],
+        extended_blame_info: bool
+    ) -> tuple[dict[int, ReportDetails], dict[int, BlameInfo]]:
         """
-        This function returns a BlameInfo that contains filtered blame data at
-        the given source code line.
+        Returns the report details and the blame information of the given
+        reports. The reports are given as (report ID, file ID) pairs. The
+        returned dictionaries are keyed by report ID. If extended_blame_info
+        is set, then the path elements in the report details also get blame
+        information.
         """
-        if blame_info.commits and blame_info.blame:
-            blame_data = [
-                b for b in blame_info.blame
-                if b.startLine <= line <= b.endLine]
-            commit_hash = blame_data[0].commitHash if blame_data else None
-            commit_info = {
-                cHash: commit for cHash, commit
-                in blame_info.commits.items()
-                if cHash == commit_hash}
-            blame_info = BlameInfo(
-                commits=commit_info,
-                blame=blame_data)
+        report_details = get_report_details(
+            session, [report_id for report_id, _ in report_file_ids])
 
-        return blame_info
+        # Collect every file whose blame is needed and load them with a
+        # single query.
+        file_ids = {file_id for _, file_id in report_file_ids}
+        if extended_blame_info:
+            for details in report_details.values():
+                file_ids.update(
+                    elem.fileId
+                    for elem in [*details.pathEvents, *details.executionPath])
+
+        file_blames = get_blame_infos(session, file_ids)
+
+        blame_infos = {
+            report_id: file_blames[file_id]
+            for report_id, file_id in report_file_ids
+        }
+
+        if extended_blame_info:
+            # Fill the blame information of every path event and execution
+            # path element, filtered to the line where the element starts.
+            for details in report_details.values():
+                for elem in [*details.pathEvents, *details.executionPath]:
+                    elem.blameInfo = filter_blame_info_on_line(
+                        file_blames[elem.fileId], elem.startLine)
+
+        return report_details, blame_infos
 
     @exc_to_thrift_reqfail
     @timeit
@@ -3184,49 +3291,7 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-            sourcefile = session.get(File, fileId)
-
-            if sourcefile is None:
-                return BlameInfo()
-
-            cont = session \
-                .query(FileContent.blame_info) \
-                .filter(FileContent.content_hash == sourcefile.content_hash) \
-                .one_or_none()
-
-            if not cont or not cont.blame_info:
-                return BlameInfo()
-
-            try:
-                blame_info = json.loads(
-                    zlib.decompress(cont.blame_info).decode(
-                        'utf-8', errors='ignore'))
-
-                commits = {
-                    commitHash: Commit(
-                        author=CommitAuthor(
-                            name=commit["author"]["name"],
-                            email=commit["author"]["email"]),
-                        summary=commit["summary"],
-                        message=html.escape(commit["message"]),
-                        committedDateTime=commit["committed_datetime"],
-                    )
-                    for commitHash, commit in blame_info["commits"].items()
-                }
-
-                blame_data = [BlameData(
-                    startLine=b["from"],
-                    endLine=b["to"],
-                    commitHash=b["commit"]) for b in blame_info["blame"]]
-
-                return BlameInfo(
-                    commits=commits,
-                    blame=blame_data)
-            except Exception:
-                # pylint: disable=raise-missing-from
-                raise codechecker_api_shared.ttypes.RequestFailed(
-                    codechecker_api_shared.ttypes.ErrorCode.DATABASE,
-                    "Failed to get blame information for file id: " + fileId)
+            return get_blame_infos(session, {fileId})[fileId]
 
     @exc_to_thrift_reqfail
     @timeit
