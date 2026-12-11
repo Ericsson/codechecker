@@ -532,10 +532,9 @@ def __register_results(parser):
                              "project.")
 
     parser.add_argument('--run-label',
-                        nargs='*',
+                        nargs='+',
                         dest="run_label",
                         metavar='RUN_LABEL',
-                        default=argparse.SUPPRESS,
                         help="Filter reports by run labels without wildcards. "
                              "Only reports from runs containing all listed "
                              "labels will be shown.")

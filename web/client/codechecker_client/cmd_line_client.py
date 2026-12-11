@@ -2017,7 +2017,7 @@ def handle_run_label(args):
 
     elif action == 'remove':
         run_filter = ttypes.RunFilter(names=[args.name])
-        client.removeRunLabel(run_filter, args.label)
+        client.removeRunLabelFromRuns(run_filter, args.label)
         LOG.info("Label '%s' removed from matching runs.", args.label)
 
     elif action == 'list':

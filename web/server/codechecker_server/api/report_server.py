@@ -861,18 +861,14 @@ def process_run_filter(session, query, run_filter):
 
     if getattr(run_filter, 'labels', None):
         for lbl in run_filter.labels:
-            pattern = lbl.replace('*', '%')
+            pattern = conv(escape_like(lbl, '\\'))
             query = query.filter(
                 Run.id.in_(
                     session.query(RunToRunLabel.run_id)
                     .join(RunLabel, RunLabel.id == RunToRunLabel.run_label_id)
-                    .filter(RunLabel.label_name.ilike(pattern))
+                    .filter(RunLabel.label_name.ilike(pattern, escape='\\'))
                 )
             )
-
-    if run_filter.beforeTime:
-        date = datetime.fromtimestamp(run_filter.beforeTime)
-        query = query.filter(Run.date < date)
 
     if run_filter.beforeTime:
         date = datetime.fromtimestamp(run_filter.beforeTime)
@@ -4930,13 +4926,16 @@ class ThriftRequestHandler:
         self.__require_view()
 
         with DBSession(self._Session) as session:
-            return session.query(RunLabel.label_name) \
-                .join(RunToRunLabel,
-                      RunToRunLabel.run_label_id == RunLabel.id) \
-                .filter(RunToRunLabel.run_id == runId) \
-                .order_by(RunLabel.label_name) \
-                .scalars() \
-                .all()
+            stmt = (
+                select(RunLabel.label_name)
+                .join(
+                    RunToRunLabel,
+                    RunToRunLabel.run_label_id == RunLabel.id,
+                )
+                .where(RunToRunLabel.run_id == runId)
+                .order_by(RunLabel.label_name)
+            )
+            return list(session.scalars(stmt).all())
 
     @exc_to_thrift_reqfail
     @timeit
@@ -4954,10 +4953,7 @@ class ThriftRequestHandler:
             query = session.query(RunLabel.label_name)
 
             if labelFilter:
-                pattern = (
-                    f"%{escape_like(labelFilter, 'char')}%"
-                    .replace('char', '\\')
-                )
+                pattern = '%' + escape_like(labelFilter, '\\') + '%'
                 query = query.filter(
                     RunLabel.label_name.ilike(conv(pattern), escape='\\'))
 
@@ -5004,29 +5000,39 @@ class ThriftRequestHandler:
                 session.add(label_entry)
                 session.flush()
 
-            existing_links = session.query(RunToRunLabel.run_id) \
-                .filter(
+            stmt = (
+                select(RunToRunLabel.run_id)
+                .where(
                     RunToRunLabel.run_label_id == label_entry.id,
-                    RunToRunLabel.run_id.in_(run_ids)
-                ).all()
-            already_linked_run_ids = {row[0] for row in existing_links}
+                    RunToRunLabel.run_id.in_(run_ids),
+                )
+            )
+            already_linked_run_ids = set(session.scalars(stmt).all())
 
-            for run_id in run_ids:
-                if run_id not in already_linked_run_ids:
-                    session.add(RunToRunLabel(
-                        run_id=run_id,
-                        run_label_id=label_entry.id
-                    ))
+            new_links = [
+                RunToRunLabel(
+                    run_id=run_id,
+                    run_label_id=label_entry.id,
+                )
+                for run_id in run_ids
+                if run_id not in already_linked_run_ids
+            ]
 
-                session.commit()
+            if new_links:
+                session.add_all(new_links)
+
+            session.commit()
             LOG.debug("Label '%s' added to runs: %s by '%s'.",
                       label, run_ids, self._get_username())
 
     @exc_to_thrift_reqfail
     @timeit
-    def removeRunLabel(self, runFilter: RunFilter, label: str) -> None:
+    def removeRunLabelFromRuns(
+        self, runFilter: RunFilter, label: str
+            ) -> None:
         """
-        Removes the label label from all runs matching the runFilter.
+        Removes the label from all runs matching the runFilter without deleting
+        the label itself.
         """
         self.__require_access()
 
@@ -5059,3 +5065,36 @@ class ThriftRequestHandler:
             session.commit()
             LOG.debug("Label '%s' removed from runs: %s by '%s'.",
                       label, run_ids, self._get_username())
+
+    @exc_to_thrift_reqfail
+    @timeit
+    def removeRunLabel(self, label: str) -> None:
+        """
+        Removes the given label and all its associations from runs.
+        """
+        self.__require_access()
+
+        label = label.strip()
+        if not label:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Label name cannot be empty!")
+
+        with DBSession(self._Session) as session:
+            label_entry = session.query(RunLabel) \
+                .filter(RunLabel.label_name == label) \
+                .one_or_none()
+
+            if not label_entry:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    f"Label '{label}' does not exist!")
+
+            session.query(RunToRunLabel) \
+                .filter(RunToRunLabel.run_label_id == label_entry.id) \
+                .delete(synchronize_session=False)
+
+            session.delete(label_entry)
+            session.commit()
+            LOG.debug("Label '%s' and its run associations removed by '%s'.",
+                      label, self._get_username())

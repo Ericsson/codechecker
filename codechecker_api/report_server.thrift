@@ -1235,9 +1235,15 @@ service codeCheckerDBAccess {
                    3: optional string description)
                    throws (1: shared.RequestFailed requestError),
 
-  // Removes a label from all runs matching the runFilter.
+// Removes a label from all runs matching the runFilter without deleting
+  // the label itself.
   // PERMISSION: PRODUCT_ACCESS
-  void removeRunLabel(1: RunFilter runFilter,
-                      2: string    label)
+  void removeRunLabelFromRuns(1: RunFilter runFilter,
+                              2: string    label)
+                              throws (1: shared.RequestFailed requestError),
+
+  // Removes the given label and all its associations from runs.
+  // PERMISSION: PRODUCT_ACCESS
+  void removeRunLabel(1: string label)
                       throws (1: shared.RequestFailed requestError),
 }
