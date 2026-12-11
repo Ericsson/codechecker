@@ -63,7 +63,7 @@ class TUCollectorTest(unittest.TestCase):
         self.assertIn('compilation_database.json', files)
 
     def test_werror_with_unused_flags(self):
-        action = {
+        action: tu_collector.CompileAction = {
             'directory': self._test_proj_dir,
             'command': 'clang -c -Werror -L. -o /dev/null main.c',
             'file': 'main.c'}
@@ -79,7 +79,7 @@ class TUCollectorTest(unittest.TestCase):
             [path.endswith(os.path.join('/', 'main.c')) for path in files]))
 
     def test_failure_reason_recorded(self):
-        action = {
+        action: tu_collector.CompileAction = {
             'directory': self._test_proj_dir,
             'command': 'gcc -include missing.h main.c',
             'file': 'main.c'}
