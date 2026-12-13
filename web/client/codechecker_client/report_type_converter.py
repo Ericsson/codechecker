@@ -76,7 +76,8 @@ def to_report(
         bug_path_events=bug_path_events or None,
         bug_path_positions=bug_path_positions,
         notes=notes,
-        macro_expansions=macro_expansions)
+        macro_expansions=macro_expansions,
+        report_id=report.reportId)
 
 
 def to_report_data(

@@ -57,6 +57,7 @@ class ReportTypeConverterTest(unittest.TestCase):
             severity=ttypes.Severity.LOW,
             analyzerName="dummy.analyzer",
             bugPathLength=5,
+            reportId=42,
         )
 
         def get_file(file_id: int, file_path: str) -> File:
@@ -71,3 +72,17 @@ class ReportTypeConverterTest(unittest.TestCase):
         self.assertEqual(report.line, rep_data.line)
         self.assertEqual(report.column, rep_data.column)
         self.assertEqual(report.analyzer_name, rep_data.analyzerName)
+        self.assertEqual(report.report_id, rep_data.reportId)
+        self.assertEqual(report.to_json()["report_id"], rep_data.reportId)
+
+    def test_Report_without_report_id(self):
+        """ A report which is not from a server has no report ID. """
+        report = Report(
+            file=File("main.cpp"),
+            line=10,
+            column=8,
+            message="some checker message",
+            checker_name="checker.name")
+
+        self.assertIsNone(report.report_id)
+        self.assertIsNone(report.to_json()["report_id"])
