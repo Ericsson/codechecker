@@ -185,6 +185,17 @@ def add_arguments_to_parser(parser):
                         help="Print the steps the analyzers took in finding "
                              "the reported defect.")
 
+    parser.add_argument('--no-summary',
+                        dest="no_summary",
+                        action="store_true",
+                        required=False,
+                        default=argparse.SUPPRESS,
+                        help="Do not print the statistics tables (severity, "
+                             "checker, file statistics and summary) and the "
+                             "analysis status summary at the end of "
+                             "parsing. Useful together with '--export html' "
+                             "when only the generated files are needed.")
+
     parser.add_argument('--trim-path-prefix',
                         type=str,
                         nargs='*',
@@ -695,7 +706,7 @@ def main(args):
                     file_report_map, processed_file_paths, print_steps)
             elif export == 'html':
                 assert html_builder and output_dir_path
-                print(f"Parsing input file '{file_path}'.")
+                LOG.debug("Parsing input file '%s'.", file_path)
                 report_to_html.convert(
                     file_path, reports, output_dir_path,
                     html_builder)
@@ -703,11 +714,14 @@ def main(args):
     for warning in review_status_handler.source_comment_warnings():
         LOG.warning(warning)
 
+    print_summary = 'no_summary' not in args
+
     if export is None:  # Plain text output
-        statistics.write()
+        if print_summary:
+            statistics.write()
     elif export == 'html':
         assert html_builder and output_dir_path
-        html_builder.finish(output_dir_path, statistics)
+        html_builder.finish(output_dir_path, statistics, print_summary)
     elif export == 'json':
         json_data = report_to_json.convert(all_reports)
         dump_json_output(json_data, get_output_file_path("reports.json"))
@@ -731,7 +745,8 @@ def main(args):
 
     input_dir = args.input[0]
     compile_cmd_json = os.path.join(input_dir, "compile_cmd.json")
-    if os.path.isdir(input_dir) and os.path.isfile(compile_cmd_json):
+    if print_summary and os.path.isdir(input_dir) and \
+            os.path.isfile(compile_cmd_json):
         print_status(input_dir,
                      False,
                      None)
