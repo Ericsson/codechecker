@@ -1,0 +1,82 @@
+name: dependabot-web-validation
+
+# Validates Dependabot dependency updates of the web UI (web/server/vue-cli)
+# so that a maintainer does not have to check them manually: the lockfile has
+# to be installable with `npm ci`, and lint, unit tests and the production
+# build have to pass.
+on:
+  pull_request:
+    paths:
+      - 'web/server/vue-cli/package.json'
+      - 'web/server/vue-cli/package-lock.json'
+      - '.github/workflows/dependabot_web_validation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Dependabot update (web)
+    # Check the PR author (not github.actor), so that re-runs triggered by
+    # someone else still run for Dependabot PRs and nothing runs for human PRs.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: web/server/vue-cli
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The PR merge commit and its parents, needed for the diff below.
+          fetch-depth: 2
+
+      - name: Check that only the npm manifest files are changed
+        working-directory: .
+        run: |
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          echo "Changed files:"
+          echo "$changed"
+
+          unexpected="$(echo "$changed" | grep -vxE \
+            'web/server/vue-cli/package(-lock)?\.json|\.github/workflows/dependabot_web_validation\.yml' \
+            || true)"
+
+          if [ -n "$unexpected" ]; then
+            echo "::error::Unexpected files changed in a Dependabot PR:"
+            echo "$unexpected"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          # Keep in sync with the node version of the `gui` job in test.yml.
+          node-version: '24.x'
+          cache: npm
+          cache-dependency-path: web/server/vue-cli/package-lock.json
+
+      # The Thrift JS stubs (codechecker_api/js) are generated, not committed.
+      # They are needed by the unit tests and by the webpack build.
+      - name: Generate the Thrift API stubs
+        working-directory: .
+        run: make -C codechecker_api build_codechecker_api
+
+      # `npm ci` fails if package.json and package-lock.json are out of sync
+      # or the lockfile cannot be installed, and it never rewrites the lockfile.
+      - name: Install dependencies (npm ci)
+        run: npm ci
+
+      - name: Lint
+        run: npm run test:lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Production build
+        run: npm run build
