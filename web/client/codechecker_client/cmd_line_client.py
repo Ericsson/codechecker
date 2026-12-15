@@ -307,7 +307,7 @@ def get_diff_base_results(
     while True:
         results = client.getRunResults(
             baseids, limit, offset, sort_mode, report_filter, None,
-            get_details)
+            get_details, False)
 
         base_results.extend(results)
         offset += limit
@@ -409,11 +409,15 @@ def get_run_results(client,
                     sort_type,
                     report_filter,
                     compare_data,
-                    query_report_details):
+                    query_report_details,
+                    extended_blame_info):
     """Get all the results with multiple api request.
 
     In each api request get the limit ammount of reports.
     Collect and return all the reports based on the filters.
+    If extended_blame_info is set, the blame information is also queried for
+    every path event and execution path element (requires
+    query_report_details).
     """
 
     all_results = []
@@ -424,7 +428,8 @@ def get_run_results(client,
                                        sort_type,
                                        report_filter,
                                        compare_data,
-                                       query_report_details)
+                                       query_report_details,
+                                       extended_blame_info)
         all_results.extend(results)
         offset += limit
         if len(results) < limit:
@@ -717,7 +722,7 @@ def handle_list_runs(args):
 
     runs = get_run_data(client, run_filter, sort_mode)
 
-    if args.output_format == 'json' and 'details' in args and args.details:
+    if args.output_format == 'json' and args.details:
         # This json is different from the json format printed by the
         # parse command. This json converts the ReportData type report
         # to a json format.
@@ -812,8 +817,13 @@ def handle_list_results(args):
 
     report_filter = parse_report_filter(client, args)
 
-    query_report_details = 'details' in args and args.details and \
-        args.output_format == 'json'
+    query_report_details = args.details and args.output_format == 'json'
+
+    if args.extended_blame_info and not query_report_details:
+        LOG.error("The --extended-blame-info option can be used only "
+                  "together with --details and the output format set to "
+                  "JSON.")
+        sys.exit(1)
 
     all_results = get_run_results(client,
                                   run_ids,
@@ -822,12 +832,14 @@ def handle_list_results(args):
                                   None,
                                   report_filter,
                                   None,
-                                  query_report_details)
+                                  query_report_details,
+                                  args.extended_blame_info)
 
     if args.output_format == 'json':
         run_id2name = {run.runId: run.name for run in run_data}
         for report in all_results:
             report.runName = run_id2name[report.runId]
+
         print(CmdLineOutputEncoder().encode(all_results))
     else:
         rows = []
@@ -1200,7 +1212,7 @@ def get_diff_remote_runs(
 
     all_results = get_run_results(
         client, base_ids, constants.MAX_QUERY_SIZE, 0, sort_mode,
-        report_filter, cmp_data, True)
+        report_filter, cmp_data, True, False)
 
     reports = \
         convert_report_data_to_report(client, all_results, output_formats)
@@ -1814,7 +1826,7 @@ def handle_suppress(args):
                                                   reportHash=[bug_id])
             reports = client.getRunResults([run.runId], limit, 0, None,
                                            bug_hash_filter,
-                                           None, False)
+                                           None, False, False)
 
             for report in reports:
                 rw_status = ttypes.ReviewStatus.FALSE_POSITIVE
