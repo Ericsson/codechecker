@@ -453,11 +453,22 @@ class HtmlBuilder:
                   errors='ignore') as html_output:
             html_output.write(content)
 
-    def finish(self, output_dir_path: str, statistics: Statistics):
-        """ Creates common html files and print summary messages. """
+    def finish(
+        self,
+        output_dir_path: str,
+        statistics: Statistics,
+        print_summary: bool = True
+    ):
+        """
+        Creates common html files and print summary messages.
+
+        If print_summary is False the statistics tables are not printed to
+        the standard output, only the paths of the generated HTML files.
+        """
         self.create_index_html(output_dir_path)
         self.create_statistics_html(output_dir_path)
-        statistics.write()
+        if print_summary:
+            statistics.write()
 
         print(f"\nTo view statistics in a browser run:\n> firefox "
               f"{os.path.join(output_dir_path, 'statistics.html')}")
@@ -479,7 +490,7 @@ def convert(
     file content change.
     """
     if not reports:
-        LOG.info('No report data in %s file.', file_path)
+        LOG.debug('No report data in %s file.', file_path)
         return set()
     html_filename = f"{os.path.basename(file_path)}.html"
     html_output_path = os.path.join(output_dir_path, html_filename)

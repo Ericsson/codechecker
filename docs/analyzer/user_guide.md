@@ -1876,7 +1876,7 @@ usage: CodeChecker parse [-h] [--config CONFIG_FILE] [-t {plist}]
                          [-e {html,json,codeclimate,gerrit,baseline}]
                          [-o OUTPUT_PATH] [--suppress SUPPRESS]
                          [--export-source-suppress] [--print-steps]
-                         [-i SKIPFILE]
+                         [--no-summary] [-i SKIPFILE]
                          [--trim-path-prefix [TRIM_PATH_PREFIX [TRIM_PATH_PREFIX ...]]]
                          [--review-status [REVIEW_STATUS [REVIEW_STATUS ...]]]
                          [--verbose {info,debug_analyzer,debug}]
@@ -1919,6 +1919,11 @@ optional arguments:
                         will be written to the parameter of '--suppress'.
   --print-steps         Print the steps the analyzers took in finding the
                         reported defect.
+  --no-summary          Do not print the statistics tables (severity,
+                        checker, file statistics and summary) and the
+                        analysis status summary at the end of parsing.
+                        Useful together with '--export html' when only the
+                        generated files are needed.
   -i SKIPFILE, --ignore SKIPFILE, --skip SKIPFILE
                         Path to the Skipfile dictating which project files
                         should be omitted from analysis. Please consult the
