@@ -9,25 +9,28 @@ using the package's installed `config/server_config.json` as a template.
 
 Table of Contents
 =================
-* [Task handling](#task-handling)
-  * [Number of API worker processes](#number-of-api-worker-processes)
-  * [Number of task worker processes](#number-of-task-worker-processes)
-
-* [Run limitation](#run-limitations)
-* [Storage](#storage)
-  * [Directory of analysis statistics](#directory-of-analysis-statistics)
-  * [Limits](#Limits)
-    * [Maximum size of failure zips](#maximum-size-of-failure-zips)
-    * [Size of the compilation database](#size-of-the-compilation-database)
-  * [Keepalive](#keepalive)
-    * [Idle time](#idle-time)
-    * [Interval time](#interval-time)
-    * [Probes](#probes)
-* [Product defaults](#product-defaults)
-* [Authentication](#authentication)
-* [Secrets](#secrets)
-  * [server_secrets.json](#server_secretsjson)
-  * [Environmental variables](#environmental-variables)
+- [CodeChecker server configuration](#codechecker-server-configuration)
+- [Table of Contents](#table-of-contents)
+  - [Task handling](#task-handling)
+    - [Number of API worker processes](#number-of-api-worker-processes)
+    - [Number of task worker processes](#number-of-task-worker-processes)
+    - [`--machine-id`](#--machine-id)
+  - [Run limitation](#run-limitation)
+  - [Storage](#storage)
+    - [Directory of analysis statistics](#directory-of-analysis-statistics)
+    - [Limits](#limits)
+      - [Maximum size of failure zips](#maximum-size-of-failure-zips)
+      - [Size of the compilation database](#size-of-the-compilation-database)
+    - [Keepalive](#keepalive)
+      - [Idle time](#idle-time)
+      - [Interval time](#interval-time)
+      - [Probes](#probes)
+  - [Analysis cache](#analysis-cache)
+  - [Product defaults](#product-defaults)
+  - [Authentication](#authentication)
+  - [Secrets](#secrets)
+    - [server\_secrets.json](#server_secretsjson)
+    - [Environmental variables](#environmental-variables)
 
 ## Task handling
 
@@ -165,6 +168,49 @@ By default the server will use the value from your host configured by the
 `net.ipv4.tcp_keepalive_probes` parameter. This value can be overriden by the
 `max_probe` key in the server configuration file.
 
+## Analysis cache
+
+The server can provide an analysis cache for the products (see the
+[analysis cache](../analyzer/user_guide.md#analysis-cache) options of
+`CodeChecker analyze`). The analysis results are stored in a
+[bazel-remote](https://github.com/buchgr/bazel-remote) cache server, which is
+configured in the `analysis_cache` section:
+
+```json
+"analysis_cache": {
+  "url": "https://bazel-remote.example.com:8080",
+  "user": null,
+  "password_file": null,
+  "timeout": 30,
+  "max_files_per_entry": 3,
+  "max_content_size": 20971520
+}
+```
+
+| Key | Description |
+|-----|-------------|
+| `url` | The HTTP or HTTPS URL of the bazel-remote server. If it is `null` or the section is missing, the analysis cache is not configured, and the cache API calls fail (the clients continue the analysis without the cache). |
+| `user`, `password_file` | Optional basic authentication. The password is read from the given file, it is not stored in `server_config.json`. |
+| `timeout` | Timeout of the connection and of the read/write of every bazel-remote request, in seconds. |
+| `max_files_per_entry` | The maximum number of files in a cache entry. |
+| `max_content_size` | The maximum size of one uploaded (base64 and zlib encoded) file, in bytes. |
+
+The HTTPS certificate of bazel-remote is verified with the system CA bundle.
+
+bazel-remote setup:
+
+- The cache size is controlled by the `--max_size` option of bazel-remote;
+  the least recently used entries are evicted. There is no per product size
+  limit and no delete API.
+- The validation of the Action Cache entries must stay enabled: do not start
+  bazel-remote with `--disable_http_ac_validation`.
+- The entries of the products are separated by the cache key, a product can
+  not read the entries of an other product.
+
+Users need the [`PRODUCT_CACHE`](permissions.md#product-cache) permission
+to use the analysis cache of a product. This section can be changed without
+restarting the server (configuration reload).
+
 ## Product defaults
 When many products are stored in the same database server, the same database
 connection settings have to be typed in for every new product. The
@@ -211,8 +257,8 @@ the [Authentication](authentication.md) documentation.
 
 ### server_secrets.json
 Optionally, one can store sensitive data (e.g., passwords, secret tokens) outside
-of `server_config.json`. To do this, create a separate `server_secrets.json` file 
-in the server's *workspace* folder. In `server_config.json`, replace sensitive data 
+of `server_config.json`. To do this, create a separate `server_secrets.json` file
+in the server's *workspace* folder. In `server_config.json`, replace sensitive data
 with `$SECRET:NAME_OF_SECRET$`.
 Then, secrets can be defined in `server_secrets.json`, as an example:
 ```json
