@@ -7,7 +7,12 @@ import {
 
 import router from "@/router";
 import store from "@/store";
-import { ADD_ERROR, PURGE_AUTH } from "@/store/mutations.type";
+import {
+  ADD_ERROR,
+  CLEAR_SERVER_DOWN,
+  PURGE_AUTH,
+  SET_SERVER_DOWN
+} from "@/store/mutations.type";
 import tokenService from "./token.service";
 
 // Host should be set explicitly to `hostname` because thrift will use
@@ -17,6 +22,9 @@ const host = process.env.CC_SERVER_HOST || window.location.hostname;
 const port = parseInt(process.env.CC_SERVER_PORT, 10) ||
   parseInt(window.location.port, 10);
 const api = process.env.CC_API_VERSION;
+
+const SERVER_UNREACHABLE_MESSAGE =
+  "Unable to reach the server. Please wait a moment and try again.";
 
 // Use native EventTarget for Vue 3 compliance
 const eventHub = new EventTarget();
@@ -51,16 +59,33 @@ class BaseService {
     connection.getXmlHttpRequestObject = function () {
       const xreq = getXmlHttpRequestObject();
 
+      // Called while flushing, so this is the sequence id of this request.
+      const client = connection.client;
+      const seqId = client ? client.seqid() : undefined;
+
       xreq.addEventListener("readystatechange", function () {
         if (this.readyState === 1) { // connection opened, headers not sent yet
           xreq.setRequestHeader("Authorization",
             "Bearer " + tokenService.getToken());
         } else if (this.readyState === 4) { // request finished
-          if (this.status === 504) {
-            store.commit(ADD_ERROR,
-              `Error ${this.status}: ${this.statusText}`);
+          // status 0 (unreachable) or 502/503/504 (gateway/unavailable)
+          // means the server is down; a 2xx means it is reachable again.
+          if (this.status === 0 ||
+              this.status === 502 ||
+              this.status === 503 ||
+              this.status === 504) {
+            store.commit(SET_SERVER_DOWN);
+
+            // Thrift never calls the callback of a failed request.
+            const callback = client && client._reqs[seqId];
+            if (callback) {
+              delete client._reqs[seqId];
+              callback(new Error(SERVER_UNREACHABLE_MESSAGE));
+            }
           } else if (this.status === 401) {
             store.commit(PURGE_AUTH);
+          } else if (this.status >= 200 && this.status < 300) {
+            store.commit(CLEAR_SERVER_DOWN);
           }
         }
       });
@@ -114,6 +139,12 @@ const handleThriftError = function (cb, onError) {
     if (onError) {
       onError(err);
     } else if (err instanceof Error) {
+      // Show the "unreachable" error once, even if many requests fail.
+      if (err.message === SERVER_UNREACHABLE_MESSAGE &&
+          store.getters.notifications.some(n => n.message === err.message)) {
+        return;
+      }
+
       store.commit(ADD_ERROR, err.message);
     }
   };
