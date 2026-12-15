@@ -163,7 +163,16 @@ class CollectFiles(argparse.Action):
                     all_files.extend(os.path.join(root, f) for f in files)
         if had_nonexistent_path:
             sys.exit(1)
-        assert all_files
+
+        # An existing directory can still yield no files at all, for example
+        # when the analyzer wrote nothing there. That is the same input
+        # mistake as a path that does not exist, so report it the same way
+        # instead of failing an assertion, which prints a traceback and does
+        # nothing at all under 'python -O'.
+        if not all_files:
+            LOG.error("No files found in the given path(s): %s",
+                      ', '.join(values))
+            sys.exit(1)
 
         setattr(namespace, 'input', all_files)
 
