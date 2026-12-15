@@ -2022,6 +2022,7 @@ similar to this one:
       "checker_name": "core.DivideZero",
       "severity": "HIGH",
       "report_hash": "7d5ccfef806a23b016a52d0df8f1f5d8",
+      "report_id": null,
       "analyzer_name": "clangsa",
       "category": "Logic error",
       "type": null,
@@ -2168,6 +2169,11 @@ similar to this one:
 - `severity` (str | null): CodeChecker severity level (optional). Possible
 values are: `CRITICAL`, `HIGH`, `MEDIUM`, `LOW`, `STYLE`, `UNSPECIFIED`.
 - `report_hash` (str | null): bug identifier hash (optional).
+- `report_id` (number | null): ID of the report in the database of a
+  CodeChecker server (optional). It is set only for reports which are fetched
+  from a server (e.g. by `CodeChecker cmd diff`) and it is `null` for reports
+  which come from a local report directory. It can be used to compose a link
+  to the report on the web UI (`report-detail?report-id=<report_id>`).
 - `analyzer_name` (str | null): analyzer name which reported the bug
   (optional).
 - `analyzer_result_file_path` (str | null): analyzer result file path where

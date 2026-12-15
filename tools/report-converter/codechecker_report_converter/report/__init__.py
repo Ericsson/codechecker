@@ -320,7 +320,8 @@ class Report:
         macro_expansions: list[MacroExpansion] | None = None,
         annotations: dict[str, str] | None = None,
         static_message: str | None = None,
-        review_status: SourceReviewStatus | None = SourceReviewStatus()
+        review_status: SourceReviewStatus | None = SourceReviewStatus(),
+        report_id: int | None = None
     ):
         """
         This constructor populates the members of the Report object.
@@ -333,6 +334,10 @@ class Report:
             execution. In this case the report converter of that analyzer may
             provide a more stable message which is used only for hash
             generation.
+
+        report_id: ID of the report in the database of a CodeChecker server.
+            It is None if the report does not come from a server (e.g. it was
+            read from a local report directory).
         """
         self.analyzer_result_file_path = analyzer_result_file_path
         self.file = file
@@ -342,6 +347,7 @@ class Report:
         self.checker_name = checker_name
         self.severity = severity
         self.report_hash = report_hash
+        self.report_id = report_id
         self.analyzer_name = analyzer_name
         self.category = category  # TODO: Remove this. DEPRECATED.
         self.type = type  # TODO: Remove this. DEPRECATED.
@@ -493,6 +499,7 @@ class Report:
             "checker_name": self.checker_name,
             "severity": self.severity,
             "report_hash": self.report_hash,
+            "report_id": self.report_id,
             "analyzer_name": self.analyzer_name,
             # DEPRECATED: 'category' is deprecated in 6.24.0, as it is not
             # parsed, understood, or handled by the report server.

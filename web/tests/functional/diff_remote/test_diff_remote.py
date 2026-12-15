@@ -800,6 +800,21 @@ class DiffRemote(unittest.TestCase):
 
         self.assertEqual(len(base_to_new[0]), len(colon_base_to_new[0]))
 
+    def test_diff_json_report_id(self):
+        """ The JSON output of a remote diff contains the report IDs. """
+        reports, _, _ = get_diff_results([self._test_runs[0].name],
+                                         [self._test_runs[1].name],
+                                         '--new', 'json',
+                                         ["--url", self._url])
+        self.assertNotEqual(len(reports), 0)
+
+        for report in reports:
+            self.assertIsInstance(report["report_id"], int)
+
+            # The ID belongs to the same report on the server.
+            report_data = self._cc_client.getReport(report["report_id"])
+            self.assertEqual(report_data.bugHash, report["report_hash"])
+
     def test_max_compound_select(self):
         """Test the maximum number of compound select query."""
         base_run_id = self._test_runs[0].runId

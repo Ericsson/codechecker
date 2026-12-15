@@ -251,6 +251,26 @@ class LocalRemote(unittest.TestCase):
         count = len(re.findall(r'\[core\.NullDereference\]', out))
         self.assertEqual(count, 0)
 
+    def test_diff_json_report_id(self):
+        """ Only reports from the server have a report ID in JSON output. """
+        # New reports in the remote run come from the server.
+        remote_reports, _, _ = get_diff_results([self._local_reports],
+                                                [self._run_names[0]],
+                                                '--new', 'json',
+                                                ["--url", self._url])
+        self.assertNotEqual(len(remote_reports), 0)
+        for report in remote_reports:
+            self.assertIsInstance(report["report_id"], int)
+
+        # New reports in the local directory have no ID.
+        local_reports, _, _ = get_diff_results([self._run_names[0]],
+                                               [self._local_reports],
+                                               '--new', 'json',
+                                               ["--url", self._url])
+        self.assertNotEqual(len(local_reports), 0)
+        for report in local_reports:
+            self.assertIsNone(report["report_id"])
+
     def test_local_compare_count_unres(self):
         """Count the unresolved results with no filter."""
         out, _, _ = get_diff_results(
