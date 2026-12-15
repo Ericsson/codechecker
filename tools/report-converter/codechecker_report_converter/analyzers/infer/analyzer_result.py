@@ -35,7 +35,8 @@ infer analyze
 
 # Use 'report-converter' to create a CodeChecker report directory from the
 # analyzer result of Facebook Infer.
-report-converter -t fbinfer -o ./codechecker_fbinfer_reports ./infer-out
+report-converter -t fbinfer -o ./codechecker_fbinfer_reports \
+  ./infer-out/report.json
 
 # Store the Infer reports with CodeChecker.
 CodeChecker store ./codechecker_fbinfer_reports -n fbinfer"""

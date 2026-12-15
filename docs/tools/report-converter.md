@@ -330,7 +330,9 @@ Facebook which supports multiple programming languages such as `C/C++`, `Java`
 etc.
 
 The recommended way of running the Facebook Infer tool is to generate an
-`infer-out` directory which will contain a `report.json` file.
+`infer-out` directory which will contain a `report.json` file. Give this
+`report.json` file to `report-converter`, not the `infer-out` directory: the
+other files in the directory are not Infer reports.
 
 The following example shows you how to run Facebook Infer and store the results
 found by Infer to the CodeChecker database.
@@ -342,7 +344,8 @@ infer analyze
 
 # Use 'report-converter' to create a CodeChecker report directory from the
 # analyzer result of FB Infer.
-report-converter -t fbinfer -o ./codechecker_fbinfer_reports ./infer-out
+report-converter -t fbinfer -o ./codechecker_fbinfer_reports \
+  ./infer-out/report.json
 
 # Store the Infer reports with CodeChecker.
 CodeChecker store ./codechecker_fbinfer_reports -n fbinfer
