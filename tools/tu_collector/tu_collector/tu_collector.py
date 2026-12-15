@@ -233,7 +233,9 @@ def __gather_dependencies(
         command[command.index(compiler)] = clang_fallback
         compiler = clang_fallback
 
-    command = [compiler, '-E', '-M', '-MT', '__dummy'] \
+    # Build and link flags are unused under -E; with -Werror the resulting
+    # warnings would fail the run.
+    command = [compiler, '-E', '-M', '-MT', '__dummy', '-w'] \
         + command[command.index(compiler) + 1:]
 
     # Remove empty arguments
@@ -251,11 +253,13 @@ def __gather_dependencies(
         output = subprocess.check_output(
             command,
             cwd=build_dir,
+            stderr=subprocess.PIPE,
             encoding="utf-8",
             errors="replace")
         rc = 0
     except subprocess.CalledProcessError as ex:
-        output, rc = ex.output, ex.returncode
+        # The compiler explains the failure on stderr only.
+        output, rc = ex.stderr or ex.output or str(ex), ex.returncode
     except OSError as oerr:
         output, rc = oerr.strerror or "", oerr.errno or 0
 
