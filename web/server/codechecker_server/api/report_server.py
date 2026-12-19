@@ -16,12 +16,11 @@ import os
 import re
 import shlex
 import stat
-import time
 import zlib
 
 from copy import deepcopy
 from collections import OrderedDict, defaultdict, namedtuple
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, Collection
 
 import sqlalchemy
@@ -63,6 +62,8 @@ from .. import permissions
 from ..database import db_cleanup
 from ..database.config_db_model import Product
 from ..database.database import conv, DBSession, escape_like
+from ..database.datetime_utils import utc_from_timestamp, utc_now, \
+    utc_to_timestamp
 from ..database.run_db_model import \
     AnalysisInfo, AnalysisInfoFile, \
     AnalyzerStatistic, \
@@ -73,7 +74,8 @@ from ..database.run_db_model import \
     ReviewStatus, Run, RunHistory, RunHistoryAnalysisInfo, RunLock, \
     SourceComponent, SourceComponentFile, FilterPreset
 
-from .common import exc_to_thrift_reqfail
+from .common import api_str_to_datetime, datetime_to_api_str, \
+    exc_to_thrift_reqfail
 from .thrift_enum_helper import detection_status_enum, \
     detection_status_str, report_status_enum, \
     review_status_enum, review_status_str, report_extended_data_type_enum
@@ -367,39 +369,38 @@ def process_report_filter(
             AND.append(or_(*OR))
 
     if report_filter.firstDetectionDate is not None:
-        date = datetime.fromtimestamp(report_filter.firstDetectionDate)
+        date = utc_from_timestamp(report_filter.firstDetectionDate)
         AND.append(Report.detected_at >= date)
 
     if report_filter.fixDate is not None:
-        date = datetime.fromtimestamp(report_filter.fixDate)
+        date = utc_from_timestamp(report_filter.fixDate)
         AND.append(Report.detected_at < date)
 
     if report_filter.date:
         detected_at = report_filter.date.detected
         if detected_at:
             if detected_at.before:
-                detected_before = datetime.fromtimestamp(detected_at.before)
+                detected_before = utc_from_timestamp(detected_at.before)
                 AND.append(Report.detected_at <= detected_before)
 
             if detected_at.after:
-                detected_after = datetime.fromtimestamp(detected_at.after)
+                detected_after = utc_from_timestamp(detected_at.after)
                 AND.append(Report.detected_at >= detected_after)
 
         fixed_at = report_filter.date.fixed
         if fixed_at:
             if fixed_at.before:
-                fixed_before = datetime.fromtimestamp(fixed_at.before)
+                fixed_before = utc_from_timestamp(fixed_at.before)
                 AND.append(Report.fixed_at <= fixed_before)
 
             if fixed_at.after:
-                fixed_after = datetime.fromtimestamp(fixed_at.after)
+                fixed_after = utc_from_timestamp(fixed_at.after)
                 AND.append(Report.fixed_at >= fixed_after)
 
     if report_filter.runHistoryTag:
         OR = []
         for history_date in report_filter.runHistoryTag:
-            date = datetime.strptime(history_date,
-                                     '%Y-%m-%d %H:%M:%S.%f')
+            date = api_str_to_datetime(history_date)
             OR.append(and_(Report.detected_at <= date, or_(
                 Report.fixed_at.is_(None), Report.fixed_at >= date)))
         if OR:
@@ -693,7 +694,7 @@ def get_diff_bug_id_query(session, run_ids, tag_ids, open_reports_date):
             .filter(get_open_reports_date_filter_query())
 
     if open_reports_date:
-        date = datetime.fromtimestamp(open_reports_date)
+        date = utc_from_timestamp(open_reports_date)
 
         q = q.filter(get_open_reports_date_filter_query(Report, date))
 
@@ -712,7 +713,7 @@ def get_diff_bug_id_filter(run_ids, tag_ids, open_reports_date):
         AND.append(get_open_reports_date_filter_query())
 
     if open_reports_date:
-        date = datetime.fromtimestamp(open_reports_date)
+        date = utc_from_timestamp(open_reports_date)
         AND.append(get_open_reports_date_filter_query(Report, date))
 
     return and_(*AND)
@@ -819,11 +820,11 @@ def process_run_history_filter(query, run_ids, run_history_filter):
         stored = run_history_filter.stored
         if stored:
             if stored.before:
-                stored_before = datetime.fromtimestamp(stored.before)
+                stored_before = utc_from_timestamp(stored.before)
                 query = query.filter(RunHistory.time <= stored_before)
 
             if stored.after:
-                stored_after = datetime.fromtimestamp(stored.after)
+                stored_after = utc_from_timestamp(stored.after)
                 query = query.filter(RunHistory.time >= stored_after)
 
     return query
@@ -848,11 +849,11 @@ def process_run_filter(session, query, run_filter):
             query = query.filter(or_(*OR))
 
     if run_filter.beforeTime:
-        date = datetime.fromtimestamp(run_filter.beforeTime)
+        date = utc_from_timestamp(run_filter.beforeTime)
         query = query.filter(Run.date < date)
 
     if run_filter.afterTime:
-        date = datetime.fromtimestamp(run_filter.afterTime)
+        date = utc_from_timestamp(run_filter.afterTime)
         query = query.filter(Run.date > date)
 
     if run_filter.beforeRun:
@@ -972,7 +973,7 @@ def comment_data_db_to_api(comm):
         id=comm.id,
         author=comm.author,
         message=get_comment_msg(comm),
-        createdAt=str(comm.created_at),
+        createdAt=datetime_to_api_str(comm.created_at),
         kind=comm.kind
     )
 
@@ -1021,7 +1022,7 @@ def create_review_data(
         status=review_status_enum(review_status),
         comment=None if message is None else message.decode('utf-8'),
         author=author,
-        date=None if date is None else str(date),
+        date=datetime_to_api_str(date),
         isInSource=is_in_source)
 
 
@@ -1122,7 +1123,7 @@ def check_remove_runs_lock(session, run_ids):
     expired yet. If so, the run cannot be deleted, as someone is assumed to
     be storing into it.
     """
-    locks_expired_at = datetime.now() - timedelta(
+    locks_expired_at = utc_now() - timedelta(
         seconds=db_cleanup.RUN_LOCK_TIMEOUT_IN_DATABASE)
 
     run_locks = session.query(RunLock.name) \
@@ -1513,7 +1514,7 @@ class ThriftRequestHandler:
                        user,
                        message.encode('utf-8'),
                        kind,
-                       date or datetime.now())
+                       date or utc_now())
 
     @timeit
     def getRunData(self, run_filter, limit, offset, sort_mode):
@@ -1606,7 +1607,7 @@ class ThriftRequestHandler:
 
                 analyzer_stats = analyzer_statistics[run_id]
                 results.append(RunData(runId=run_id,
-                                       runDate=str(run_date),
+                                       runDate=datetime_to_api_str(run_date),
                                        name=run_name,
                                        duration=duration,
                                        resultCount=report_count,
@@ -1986,7 +1987,7 @@ class ThriftRequestHandler:
                     runName=history.run.name,
                     versionTag=history.version_tag,
                     user=history.user,
-                    time=str(history.time),
+                    time=datetime_to_api_str(history.time),
                     codeCheckerVersion=history.cc_version,
                     analyzerStatistics=analyzer_statistics,
                     description=history.description))
@@ -2046,8 +2047,8 @@ class ThriftRequestHandler:
                     report.review_status_date,
                     report.review_status_is_in_source),
                 detectionStatus=detection_status_enum(report.detection_status),
-                detectedAt=str(report.detected_at),
-                fixedAt=str(report.fixed_at) if report.fixed_at else None)
+                detectedAt=datetime_to_api_str(report.detected_at),
+                fixedAt=datetime_to_api_str(report.fixed_at))
 
     @exc_to_thrift_reqfail
     @timeit
@@ -2357,8 +2358,9 @@ class ThriftRequestHandler:
                                    reviewData=review_data,
                                    detectionStatus=detection_status_enum(
                                     row.detection_status),
-                                   detectedAt=str(row.detected_at),
-                                   fixedAt=str(row.fixed_at),
+                                   detectedAt=datetime_to_api_str(
+                                       row.detected_at),
+                                   fixedAt=datetime_to_api_str(row.fixed_at),
                                    bugPathLength=row.path_length,
                                    details=report_details.get(row.id),
                                    blameInfo=blame_info,
@@ -2472,9 +2474,10 @@ class ThriftRequestHandler:
                                    reviewData=review_data,
                                    detectionStatus=detection_status_enum(
                                        report.detection_status),
-                                   detectedAt=str(report.detected_at),
-                                   fixedAt=str(report.fixed_at) if
-                                   report.fixed_at else None,
+                                   detectedAt=datetime_to_api_str(
+                                       report.detected_at),
+                                   fixedAt=datetime_to_api_str(
+                                       report.fixed_at),
                                    bugPathLength=report.path_length,
                                    details=report_details.get(report.id),
                                    blameInfo=blame_info,
@@ -2676,7 +2679,7 @@ class ThriftRequestHandler:
         review_status.status = new_status
         review_status.author = new_user
         review_status.message = new_message
-        review_status.date = date or datetime.now()
+        review_status.date = date or utc_now()
         session.add(review_status)
 
         # Create a system comment if the review status or the message
@@ -2780,7 +2783,7 @@ class ThriftRequestHandler:
                             "false_positive", "intentional"]:
                         session.query(Report).filter(
                             Report.id == report_id).update(
-                                {"fixed_at": datetime.now()})
+                                {"fixed_at": utc_now()})
                 elif report.detection_status in [
                     "unresolved", "new", "reopened"]\
                     and report.review_status in [
@@ -2792,7 +2795,7 @@ class ThriftRequestHandler:
                         'review_status': review_status_str(status),
                         'review_status_author': self._get_username(),
                         'review_status_message': bytes(message, 'utf-8'),
-                        'review_status_date': datetime.now()
+                        'review_status_date': utc_now()
                         })
             else:
                 raise codechecker_api_shared.ttypes.RequestFailed(
@@ -2935,7 +2938,7 @@ class ThriftRequestHandler:
                         comment.id,
                         comment.author,
                         message,
-                        str(comment.created_at),
+                        datetime_to_api_str(comment.created_at),
                         comment_kind_to_thrift_type(comment.kind)))
 
                 return result
@@ -3975,7 +3978,8 @@ class ThriftRequestHandler:
 
             for _, run_id, run_name, tag_id, version_time, tag, count in q:
                 results.append(RunTagCount(id=tag_id,
-                                           time=str(version_time),
+                                           time=datetime_to_api_str(
+                                               version_time),
                                            name=tag,
                                            runName=run_name,
                                            runId=run_id,
@@ -4635,7 +4639,7 @@ class ThriftRequestHandler:
                     id=data.id,
                     author=data.author,
                     message=html.unescape(data.message.decode('utf-8')),
-                    createdAt=str(data.created_at),
+                    createdAt=datetime_to_api_str(data.created_at),
                     kind=data.kind)
                 comment_data_list[report_id].append(comment_data)
 
@@ -4679,8 +4683,7 @@ class ThriftRequestHandler:
             for bug_hash, comments in exportData.comments.items():
                 db_comments = comments_in_db[bug_hash]
                 for comment in comments:
-                    date = datetime.strptime(comment.createdAt,
-                                             '%Y-%m-%d %H:%M:%S.%f')
+                    date = api_str_to_datetime(comment.createdAt)
                     message = comment.message.encode('utf-8') \
                         if comment.message else b''
                     # See if the comment is already in the database.
@@ -4703,10 +4706,9 @@ class ThriftRequestHandler:
             for bug_hash, imported_review in exportData.reviewData.items():
                 db_status = db_review_data.get(bug_hash)
                 # The status is up-to-date.
-                if db_status and str(db_status.date) == imported_review.date:
+                date = api_str_to_datetime(imported_review.date)
+                if db_status and db_status.date == date:
                     continue
-                date = datetime.strptime(imported_review.date,
-                                         '%Y-%m-%d %H:%M:%S.%f')
                 self._setReviewStatus(session,
                                       bug_hash,
                                       imported_review.status,
@@ -4734,7 +4736,7 @@ class ThriftRequestHandler:
             cleanup_plan = CleanupPlan(name)
             cleanup_plan.description = description
             cleanup_plan.due_date = \
-                datetime.fromtimestamp(dueDate) if dueDate else None
+                utc_from_timestamp(dueDate) if dueDate else None
 
             session.add(cleanup_plan)
             session.commit()
@@ -4754,7 +4756,7 @@ class ThriftRequestHandler:
             cleanup_plan.name = name
             cleanup_plan.description = description
             cleanup_plan.due_date = \
-                datetime.fromtimestamp(dueDate) if dueDate else None
+                utc_from_timestamp(dueDate) if dueDate else None
 
             session.add(cleanup_plan)
             session.commit()
@@ -4797,10 +4799,8 @@ class ThriftRequestHandler:
                 id=cp.id,
                 name=cp.name,
                 description=cp.description,
-                dueDate=int(time.mktime(
-                    cp.due_date.timetuple())) if cp.due_date else None,
-                closedAt=int(time.mktime(
-                    cp.closed_at.timetuple())) if cp.closed_at else None,
+                dueDate=utc_to_timestamp(cp.due_date),
+                closedAt=utc_to_timestamp(cp.closed_at),
                 reportHashes=cleanup_plan_hashes[cp.id]) for cp in q]
 
     @exc_to_thrift_reqfail
@@ -4827,7 +4827,7 @@ class ThriftRequestHandler:
         with DBSession(self._Session) as session:
             cleanup_plan = get_cleanup_plan(session, cleanup_plan_id)
 
-            cleanup_plan.closed_at = datetime.now()
+            cleanup_plan.closed_at = utc_now()
             session.add(cleanup_plan)
             session.commit()
 
