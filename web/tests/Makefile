@@ -1,5 +1,10 @@
 # Environment variables to run tests.
 
+# An empty BUILD_DIR would make CLEAR_WORKSPACE_CMD run 'rm -rf /workspace'.
+ifeq ($(strip $(BUILD_DIR)),)
+$(error BUILD_DIR is empty)
+endif
+
 # Database settings can be overwritten by local
 # Makefile
 PSQL ?= TEST_USE_POSTGRESQL=true
