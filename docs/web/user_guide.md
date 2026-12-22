@@ -13,7 +13,7 @@
         - [Server Configuration (Authentication and Server Limits)](#server-configuration-authentication-and-server-limits)
         - [Database Configuration](#database-configuration)
       - [Initial super-user](#initial-super-user)
-      - [Enfore secure socket (TLS/SSL)](#enfore-secure-socket-tlsssl)
+      - [Enforce secure socket (TLS/SSL)](#enforce-secure-socket-tlsssl)
       - [Managing running servers](#managing-running-servers)
       - [Manage server database upgrades](#manage-server-database-upgrades)
     - [`store`](#store)
@@ -218,7 +218,7 @@ optional arguments:
                         file. The values configured in the config file will
                         overwrite the values set in the command line.
                         You can use any environment variable inside this file
-                        and it will be expaneded.
+                        and it will be expanded.
                         For more information see the docs: https://github.com/
                         Ericsson/codechecker/tree/master/docs/config_file.md
                         (default: None)
@@ -290,9 +290,9 @@ The `server_config.json` file describes
 the run-time settings of the web server.
 
 The following parameters can be configured
-* Auhtentication methods (LDAP, File Based, PAM)
+* Authentication methods (LDAP, File Based, PAM)
 * Number of server threads
-* Storage Limits:  Maximum number of runs, maximum failiure zip size etc.
+* Storage Limits:  Maximum number of runs, maximum failure zip size etc.
 * TCP related settings
 
 You can find a specification of this file in
@@ -336,7 +336,7 @@ which case `--dbport`, `--dbaddress`, `--dbname`, and
 upgrade your CodeChecker to a newer version, you might need to re-check your
 project.
 
-**It is recommended to use only the Postgresql databse for production
+**It is recommended to use only the Postgresql database for production
 deployments!**
 
 #### Initial super-user
@@ -356,7 +356,7 @@ with dictionary authentication method.
 
 ```
 
-#### Enfore secure socket (TLS/SSL)
+#### Enforce secure socket (TLS/SSL)
 
 You can enforce TLS/SSL security on your listening socket. In this case all clients
 must access your server using the `https://host:port` URL format.
@@ -509,7 +509,7 @@ optional arguments:
                         file. The values configured in the config file will
                         overwrite the values set in the command line.
                         You can use any environment variable inside this file
-                        and it will be expaneded.
+                        and it will be expanded.
                         For more information see the docs: https://github.com/
                         Ericsson/codechecker/tree/master/docs/config_file.md
                         (default: None)
@@ -622,7 +622,7 @@ usage: CodeChecker cmd [-h]
 
 The command-line client is used to connect to a running 'CodeChecker server'
 (either remote or local) and quickly inspect analysis results, such as runs,
-individual defect reports, compare analyses, etc. Please see the invidual
+individual defect reports, compare analyses, etc. Please see the individual
 subcommands for further details.
 
 optional arguments:

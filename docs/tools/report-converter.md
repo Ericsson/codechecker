@@ -679,7 +679,7 @@ several analyzers built on top of Microsoft Roslyn.
 It also provides a [.NET tool](https://github.com/JosefPihrt/Roslynator#roslynator-command-line-tool-)
 for running Roslyn code analysis from the command line.
 It is not limited to Microsoft and Roslynator analyzers, it supports any
-Roslyn anaylzer. It can also report MSBuild compiler diagnostics.
+Roslyn analyzer. It can also report MSBuild compiler diagnostics.
 
 The recommended way of running the Roslynator CLI tool is to save the
 output to an XML file and give this file to the report converter tool.

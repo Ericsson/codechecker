@@ -1,4 +1,4 @@
-# Static/Dynamic Analsyis Plist Format Specification
+# Static/Dynamic Analysis Plist Format Specification
 
 Plist files are used in CodeChecker to store and parse diagnostic 
 information from static analysis tools.

@@ -67,7 +67,7 @@ This document describes the **analysis** related sub-commands.
 The analysis related use-cases can be fully performed without a web-server.
 
 * [Integration of the analysis with your build system](#log)
-* [Execuing Static Analysis](#analyze)
+* [Executing Static Analysis](#analyze)
 * [Showing analysis results in the command line](#parse)
 * [Applying code fixes](#fixit)
 * [Suppressing false positives with source-code comments](#setting-with-source-code-comments)
@@ -293,12 +293,12 @@ analyzer arguments:
   --saargs CLANGSA_ARGS_CFG_FILE
                         DEPRECATED. File containing argument which will be
                         forwarded verbatim for the Clang Static Analyzer.
-                        The opion has been migrated under the clangsa analyzer
+                        The option has been migrated under the clangsa analyzer
                         options: --analyzer-config
                         clangsa:cc-verbatim-args-file=<filepath>
   --tidyargs TIDY_ARGS_CFG_FILE
                         DEPRECATED. File containing argument which will be
-                        forwarded verbatim for the Clang-Tidy. The opion has
+                        forwarded verbatim for the Clang-Tidy. The option has
                         been migrated under the clang-tidy analyzer options:
                         --analyzer-config
                         clang-tidy:cc-verbatim-args-file=<filepath>
@@ -1245,7 +1245,7 @@ analyzer arguments:
                         file. The values configured in the config file will
                         overwrite the values set in the command line.
                         You can use any environment variable inside this file
-                        and it will be expaneded.
+                        and it will be expanded.
                         For more information see the docs: https://github.com/
                         Ericsson/codechecker/tree/master/docs/config_file.md
                         (default: None)
@@ -1258,12 +1258,12 @@ analyzer arguments:
   --saargs CLANGSA_ARGS_CFG_FILE
                         DEPRECATED. File containing argument which will be
                         forwarded verbatim for the Clang Static Analyzer.
-                        The opion has been migrated under the clangsa analyzer
+                        The option has been migrated under the clangsa analyzer
                         options: --analyzer-config
                         clangsa:cc-verbatim-args-file=<filepath>
   --tidyargs TIDY_ARGS_CFG_FILE
                         DEPRECATED. File containing argument which will be
-                        forwarded verbatim for the Clang-Tidy. The opion has
+                        forwarded verbatim for the Clang-Tidy. The option has
                         been migrated under the clang-tidy analyzer options:
                         --analyzer-config
                         clang-tidy:cc-verbatim-args-file=<filepath>
@@ -1614,7 +1614,7 @@ followed by the warning name. These flags may start with `checker:`,
 which makes the choice explicit. Namespace is only required when the given
 flag is ambiguity. (E.g.: `clang-diagnostic-unused` is both a checker name
 that represents unused warning and a prefix that is the group of the unused
-warrnings). For more information see:
+warnings). For more information see:
 https://clang.llvm.org/docs/DiagnosticsReference.html.
 
 `clang-diagnostic-error` is a special one, since it doesn't refer a warning but
@@ -1897,7 +1897,7 @@ optional arguments:
                         file. The values configured in the config file will
                         overwrite the values set in the command line.
                         You can use any environment variable inside this file
-                        and it will be expaneded.
+                        and it will be expanded.
                         For more information see the docs: https://github.com/
                         Ericsson/codechecker/tree/master/docs/config_file.md
                         (default: None)
@@ -2340,7 +2340,7 @@ For more information [see](#range-object).
 ClangTidy is able to provide suggestions on automatic fixes of reported issues.
 For example there is a ClangTidy checker which suggests using
 `collection.empty()` instead of `collection.size() != 0` expression. These
-simple changes can be applied directy in the source code. `CodeChecker fixit`
+simple changes can be applied directly in the source code. `CodeChecker fixit`
 command handles these automatic fixes.
 
 <details>
@@ -2669,7 +2669,7 @@ void test() {
   int x;
 
   // codechecker_suppress [all] suppress all
-  // checker resuls
+  // checker results
   // with a long
   // comment
   x = 1; // warn
@@ -2682,7 +2682,7 @@ void test() {
   int x;
 
   /* codechecker_suppress [all] suppress all
-  checker resuls
+  checker results
   with a long
   comment */
   x = 1; // warn
@@ -2695,7 +2695,7 @@ void test() {
 
   /*
     codechecker_suppress [all] suppress all
-    checker resuls
+    checker results
     with a long
     comment
   */

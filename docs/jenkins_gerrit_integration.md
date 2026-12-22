@@ -31,7 +31,7 @@ Table of Contents
 * [Jenkins requirements](#jenkins-requirements)
 * [Gerrit Trigger plugin setup](#gerrit-plugin-setup)
 * [Configuring the Jenkins job](#configuring-the-jenkins-job)
-    * [Source Code Managament](#jenkins-source-code-management)
+    * [Source Code Management](#jenkins-source-code-management)
     * [Gerrit Trigger](#jenkins-gerrit-trigger)
     * [Build Environment](#jenkins-build-environment)
     * [Build](#jenkins-build)
@@ -117,7 +117,7 @@ In the `Choose a Server` field, the server that has been already configured in
 [Gerrit Trigger plugin setup](#gerrit-plugin-setup)
 should be selected from the list.
 In the server's advanced section, the `Gerrit reporting values`
-(e.g. Succesful - verified +1) and `Build Messages` can be configured.
+(e.g. Successful - verified +1) and `Build Messages` can be configured.
 If left empty, values configured in the [plugin's setup](#gerrit-plugin-setup)
 are used. One possible setting is to leave all fields empty, 
 except Verify - Failed - -1. This ensures that the values reported at the 

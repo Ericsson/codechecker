@@ -10,7 +10,7 @@ Other tools, such as CodeChecker [bazel rules](https://github.com/Ericsson/rules
 
 ```
 report_directory/
-├── metadata.json                       # Analysis metadata and configuration. (used opionally by store)
+├── metadata.json                       # Analysis metadata and configuration. (used optionally by store)
 ├── compiler_info.json                  # Compiler details and flags. (for debugging)
 ├── compile_cmd.json                    # Compilation commands. (for debugging)
 ├── unique_compile_commands.json        # Deduplicated compilation commands (for debugging)

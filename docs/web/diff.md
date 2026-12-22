@@ -325,7 +325,7 @@ common arguments:
   --verbose {info,debug_analyzer,debug}
                         Set verbosity level.
 
-envionment variables:
+environment variables:
   CC_REPO_DIR         Root directory of the sources, i.e. the directory where
                       the repository was cloned. Use it when generating gerrit
                       output.
@@ -624,7 +624,7 @@ Lets analyze and store this updated file:
 CodeChecker check -o ./test_report_dir_src_suppressed -b "g++ example.cpp -c"
 CodeChecker store -n "Test Run Src Suppressed" ./test_report_dir_src_suppressed
 ```
-In this image, showing the set of oustanding reports in each analysis, you can see that while `deadcode.DeadStores` is still outstanding in `./test_report_dir`, it is no longer outstanding in `./test_report_dir_src_suppressed` as a result of its false positive review status.
+In this image, showing the set of outstanding reports in each analysis, you can see that while `deadcode.DeadStores` is still outstanding in `./test_report_dir`, it is no longer outstanding in `./test_report_dir_src_suppressed` as a result of its false positive review status.
 
 ![image](https://github.com/Szelethus/codechecker/assets/23276031/e11790b7-9b6c-418e-b217-6d5b00108e26)
 
@@ -816,7 +816,7 @@ As a result, this report is not outstanding in either of the runs:
 
 ## Diff on tags or timestamps (_branch history analysis_)
 
-If a run is continously updated with new analysis results, it can store the past report states of all previous analysis executions. This can be useful to analyze how the reports were fixed, classified to false positives, or introduced over the development timeline. You can filter the analysis results or diff results based on which reports were outstanding _before_ a given timestamp. In the below image, on the web GUI, we diff the reports outstanding before the 1st of January, 2023 in "Test Run" against reports  outstanding before the 1st of January, 2023 in "Test Run Updated":
+If a run is continuously updated with new analysis results, it can store the past report states of all previous analysis executions. This can be useful to analyze how the reports were fixed, classified to false positives, or introduced over the development timeline. You can filter the analysis results or diff results based on which reports were outstanding _before_ a given timestamp. In the below image, on the web GUI, we diff the reports outstanding before the 1st of January, 2023 in "Test Run" against reports  outstanding before the 1st of January, 2023 in "Test Run Updated":
 
 ![image](https://github.com/Szelethus/codechecker/assets/23276031/17cc202e-48ab-40ee-a380-dc95a7d0ea41)
 

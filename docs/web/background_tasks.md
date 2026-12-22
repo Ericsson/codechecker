@@ -37,7 +37,7 @@ Tasks are generally spawned by API handlers, executed in the control flow of a T
     * `AbstractTask` subclasses **MUST** be `pickle`-able and reasonably small.
     * The library offers means to store additional large data on the file system, in a temporary directory specific to the task.
 5. The **`task token`** is returned to the user via the RPC API call, and the API worker is free too respond to other requests.
-6. The API hander exits and the Thrift RPC connection is terminated.
+6. The API handler exits and the Thrift RPC connection is terminated.
 7. In a loop with some frequency, the user exercises the `getTaskInfo()` API (executed in the context of any _API worker_ process, synchronised over the database) to query whether the task was completed, if the user wishes to receive this information.
 
 The API request dispatching of the CodeChecker server has a **`TaskManager`** instance which should be passed to the API handler implementation, if not already available.
