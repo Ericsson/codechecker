@@ -192,6 +192,7 @@ class Parser(BaseParser):
     ) -> list[Report]:
         """ Get reports from the given analyzer result file. """
         reports: list[Report] = []
+        self.had_error = False
 
         if not source_dir_path:
             source_dir_path = os.path.dirname(analyzer_result_file_path)
@@ -200,7 +201,21 @@ class Parser(BaseParser):
             with open(analyzer_result_file_path, 'rb') as fp:
                 plist = parse(fp)
 
+            if plist is None:
+                self.had_error = True
+                return reports
+
             if not plist:
+                return reports
+
+            # The diagnostics refer to source files by their index in the
+            # "files" section. Without it the reports can not be shown or
+            # stored.
+            if plist.get('diagnostics') and \
+                    not isinstance(plist.get('files'), list):
+                LOG.error("Invalid plist file '%s': it contains diagnostics "
+                          "but no 'files' section.", analyzer_result_file_path)
+                self.had_error = True
                 return reports
 
             metadata = plist.get('metadata')
@@ -218,9 +233,11 @@ class Parser(BaseParser):
 
                 reports.append(report)
         except KeyError as ex:
+            self.had_error = True
             LOG.warning("Failed to get file path id! Found files: %s. "
                         "KeyError: %s", files, ex)
         except IndexError as iex:
+            self.had_error = True
             LOG.warning("Indexing error during processing plist file %s",
                         analyzer_result_file_path)
             LOG.warning(type(iex))
@@ -228,6 +245,7 @@ class Parser(BaseParser):
             _, _, exc_traceback = sys.exc_info()
             traceback.print_tb(exc_traceback, limit=1, file=sys.stdout)
         except Exception as ex:
+            self.had_error = True
             LOG.warning("Error during processing reports from the plist "
                         "file: %s", analyzer_result_file_path)
             traceback.print_exc()

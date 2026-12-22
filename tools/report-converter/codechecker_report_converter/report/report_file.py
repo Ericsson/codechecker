@@ -15,7 +15,8 @@ from codechecker_report_converter.report import File, Report
 from codechecker_report_converter.report.checker_labels import CheckerLabels
 from codechecker_report_converter.report.hash import HashType
 from codechecker_report_converter.report.parser import plist, sarif
-from codechecker_report_converter.report.parser.base import AnalyzerInfo
+from codechecker_report_converter.report.parser.base import AnalyzerInfo, \
+    AnalyzerResultFileError
 
 
 LOG = logging.getLogger('report-converter')
@@ -54,13 +55,28 @@ def get_reports(
     analyzer_result_file_path: str,
     checker_labels: CheckerLabels | None = None,
     file_cache: dict[str, File] | None = None,
-    source_dir_path: str | None = None
+    source_dir_path: str | None = None,
+    raise_on_error: bool = False
 ) -> list[Report]:
-    """ Get reports from the given report file. """
+    """
+    Get reports from the given report file.
+
+    If the file can not be parsed, the returned list may be empty or
+    incomplete. If raise_on_error is True, an AnalyzerResultFileError is
+    raised in this case instead.
+    """
     parser = get_parser(analyzer_result_file_path, checker_labels, file_cache)
 
     if parser:
-        return parser.get_reports(analyzer_result_file_path, source_dir_path)
+        reports = parser.get_reports(
+            analyzer_result_file_path, source_dir_path)
+
+        if raise_on_error and parser.had_error:
+            raise AnalyzerResultFileError(
+                f"Failed to parse analyzer result file: "
+                f"{analyzer_result_file_path}")
+
+        return reports
 
     LOG.error("Found no parsers to parse %s! "
               "Supported file extension types are %s.",

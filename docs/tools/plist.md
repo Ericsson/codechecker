@@ -108,7 +108,8 @@ the report-converter, refer to the [relevant documentation file](./report-conver
     - `line:integer` Line of the file the entry applies to.
  - `files:string[]` File paths referenced in the location (e.g. source 
  files, headers). Can contain relative and absolute paths. Absolute paths 
- must start with `/`.
+ must start with `/`. This key is required if `diagnostics` is not empty: 
+ `CodeChecker store` refuses to store plist files without it.
  - `metadata:dict`
     - `analyzer:dict`
       - `name:string` The name of the analyzer tool or engine used.
