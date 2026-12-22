@@ -11,8 +11,38 @@
 import argparse
 import json
 import os
+import re
+import shlex
 
 import failure_lib as lib
+
+
+JOINED_PATH_OPTION = re.compile(
+    r'(-I|-F|-idirafter|-iquote|-isystem|-isysroot|-imacros|-include|'
+    r'--include|-iprefix|-iwithprefix|-iwithprefixbefore|--sysroot=|-o)(/.*)')
+
+
+def relocate_command(command, relocate_path, working_dir):
+    """Relocate absolute paths without changing relative arguments."""
+    argv = shlex.split(command)
+    for i in range(1, len(argv)):
+        arg = argv[i]
+        output = argv[i - 1] == '-o'
+        if os.path.isabs(arg):
+            arg = argv[i] = relocate_path(arg)
+        else:
+            joined = JOINED_PATH_OPTION.fullmatch(arg)
+            if joined:
+                option, path = joined.groups()
+                arg = relocate_path(path)
+                argv[i] = option + arg
+                output = option == '-o'
+
+        if output:
+            output_dir = os.path.dirname(os.path.join(working_dir, arg))
+            os.makedirs(output_dir, exist_ok=True)
+
+    return shlex.join(argv)
 
 
 def exists_in_source_root(entry, sources_root):
@@ -42,14 +72,12 @@ def prepare(compile_command_json, sources_root):
     json_data = lib.load_json_file(compile_command_json)
     result_json = []
     sources_root_abs = os.path.abspath(sources_root)
+    relocate_path = lib.IncludePathModifier(sources_root_abs)
     for entry in json_data:
         if not exists_in_source_root(entry, sources_root):
             continue
 
-        working_dir = entry['directory']
-        entry['directory'] =\
-            lib.change_paths(working_dir,
-                             lib.IncludePathModifier(sources_root_abs))
+        entry['directory'] = relocate_path(entry['directory'])
 
         try:
             # This directory may not have been collected by the "failed log
@@ -59,19 +87,11 @@ def prepare(compile_command_json, sources_root):
         except OSError:
             pass
 
-        cmd = entry['command']
-        compiler, compiler_end = lib.find_path_end(cmd.lstrip(), 0)
-        entry['command'] = compiler + \
-            lib.change_paths(
-                cmd[compiler_end:],
-                lib.IncludePathModifier(
-                    sources_root_abs, working_dir))
+        entry['command'] = relocate_command(
+            entry['command'], relocate_path, entry['directory'])
 
-        entry['file'] = \
-            lib.change_paths(
-                entry['file'],
-                lib.IncludePathModifier(
-                    sources_root_abs, working_dir))
+        if os.path.isabs(entry['file']):
+            entry['file'] = relocate_path(entry['file'])
 
         result_json.append(entry)
     return result_json
