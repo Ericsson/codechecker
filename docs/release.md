@@ -50,7 +50,7 @@ CodeChecker snap package.
     # Login to the snap store.
     snapcraft login
 
-    # Upload and release it to the stabel channel.
+    # Upload and release it to the stable channel.
     snapcraft upload --release=stable codechecker_<version>_amd64.snap
 
     # Get info from the revisions.

@@ -71,7 +71,7 @@ should simulate 10 iterations (instead of the default 4) within loops.
   (in particular the flags that influence the analyzer) and the corresponding
   values must be prefixed with `-Xclang` (as in the example) to ensure that the
   driver forwards them to the right place.
-* Insted of `--analyzer-config clangsa:cc-verbatim-args-file=<FILE>`, older
+* Instead of `--analyzer-config clangsa:cc-verbatim-args-file=<FILE>`, older
   versions of CodeChecker used a standalone flag `--saargs <FILE>` which is now
   deprecated and will be removed in the future.
 
@@ -206,8 +206,8 @@ CodeChecker check -l ./compile_commands.json \
   -e Cppcheck-missingOverride \ # enable the missingOverride Cppcheck check
   -d Cppcheck-virtualCallInConstructor \ # disable the virtualCallInConstructor check
   --analyzer-config cppcheck:addons=../cppcheck/addons/misc.py \ # enable the misc checks
-  --analyzer-config cppcheck:addons=../cppcheck/addons/cert.py \ # enable cert cheks
-  --analyzer-config cppcheck:libraries=../cppcheck/cfg/zlib.cfg \ # add zlib definitons
+  --analyzer-config cppcheck:addons=../cppcheck/addons/cert.py \ # enable cert checks
+  --analyzer-config cppcheck:libraries=../cppcheck/cfg/zlib.cfg \ # add zlib definitions
   --analyzer-config cppcheck:libraries=../cppcheck/cfg/gnu.cfg \ # add gnu definitions
   --analyzer-config cppcheck:inconclusive=true \ # allow inconclusive reports
   -o ./reports

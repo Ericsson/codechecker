@@ -639,7 +639,7 @@ The `zip` file has the following internal structure
 ├── return-code #return code of the anlaysis command
 ├── sources-root #all source files needed to reproduce the analysis
 ├── stderr # standard error output of the analysis
-└── stdout # standard outpout of the analysis
+└── stdout # standard output of the analysis
 ```
 
 The analysis may have failed due to the following reasons:
@@ -981,7 +981,7 @@ In uniqueing mode in the Web UI, only 2 distinct reports would be shown:
 ## Report Uniqueing
 There is an additional uniqueing functionality in the
 Web UI that helps the grouping findings that have the same
-*Report Identifier* within or across muliple runs.
+*Report Identifier* within or across multiple runs.
 You can enable this functionality by ticking in the "Unique reports" tick box
 in the Bug Overview tab.
 
@@ -993,7 +993,7 @@ runs. In this mode the same report stored in different runs is shown only once.
 reached through different paths. For example the same null pointer deference
 error may occur on multiple execution paths.
 
-The **checker statistics** view shows an aggregate count of the reports accross
+The **checker statistics** view shows an aggregate count of the reports across
 multiple runs. The report counts shown on that page are calculated using the
 unique report identifiers.
 

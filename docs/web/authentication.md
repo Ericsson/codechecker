@@ -93,7 +93,7 @@ used at live authentication or not.
 
 Users are authenticated if **any** authentication method successfully
 authenticates them. Authentications are attempted in the order they are
-described here: *dicitonary* takes precedence, *pam* is a secondary and *ldap*
+described here: *dictionary* takes precedence, *pam* is a secondary and *ldap*
 is a tertiary backend, if enabled.
 
 Only `refresh_time`, `session_lifetime` and `logins_until_cleanup` options can
@@ -252,7 +252,7 @@ servers as it can elongate the authentication process.
 
  * `user_dn_postfix_preference`
 
-    User DN postfix preference value can be used to select out one prefered
+    User DN postfix preference value can be used to select out one preferred
     user DN if multiple DN entries are found by the LDAP search.
     The configured value will be matched and the first matching will be used.
     If only one DN was found this postfix matching will not be used.
