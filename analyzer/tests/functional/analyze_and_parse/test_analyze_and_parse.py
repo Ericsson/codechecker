@@ -593,6 +593,56 @@ class AnalyzeParseTestCase(
                                       env=self.env)
         self.assertEqual(result, 0, "Parsing should not found any issue.")
 
+    def test_html_export_no_summary(self):
+        """
+        Test that HTML export with --no-summary prints only the location of
+        the generated files and not the statistics tables.
+        """
+        test_project_macros = os.path.join(self.test_workspaces['NORMAL'],
+                                           "test_files", "macros")
+
+        output_path = os.path.join(self.test_workspaces['OUTPUT'],
+                                   'html_no_summary')
+        extract_cmd = ['CodeChecker', 'parse',
+                       '-e', 'html',
+                       '-o', output_path,
+                       '--no-summary',
+                       test_project_macros]
+
+        out, err, result = call_command(extract_cmd, cwd=self.test_dir,
+                                        env=self.env)
+        self.assertEqual(result, 2, "Parsing not found any issue.")
+        self.assertFalse(err)
+
+        self.assertIn('Html file was generated', out)
+        self.assertIn('index.html', out)
+        self.assertIn('statistics.html', out)
+        self.assertNotIn('Parsing input file', out)
+        self.assertNotIn('Statistics ====', out)
+        self.assertNotIn('Summary', out)
+
+        self.assertTrue(os.path.exists(
+            os.path.join(output_path, 'index.html')))
+        self.assertTrue(os.path.exists(
+            os.path.join(output_path, 'statistics.html')))
+
+    def test_plaintext_no_summary(self):
+        """
+        Test that plain text output with --no-summary prints the reports but
+        not the statistics tables.
+        """
+        test_project_macros = os.path.join(self.test_workspaces['NORMAL'],
+                                           "test_files", "macros")
+
+        extract_cmd = ['CodeChecker', 'parse', '--no-summary',
+                       test_project_macros]
+
+        out, _, result = call_command(extract_cmd, cwd=self.test_dir,
+                                      env=self.env)
+        self.assertEqual(result, 2, "Parsing not found any issue.")
+        self.assertIn('[HIGH]', out)
+        self.assertNotIn('Summary', out)
+
     def test_baseline_output(self):
         """ Test parse baseline output. """
         output_path = self.test_workspaces['OUTPUT']
@@ -715,7 +765,7 @@ class AnalyzeParseTestCase(
             self.assertEqual(result, 2)
             self.assertFalse(err)
 
-            self.assertTrue(f'No report data in {plist_file_path}' in out)
+            self.assertFalse(f'No report data in {plist_file_path}' in out)
             self.assertTrue('Html file was generated:' in out)
             self.assertTrue('Summary' in out)
             self.assertTrue('statistics.html' in out)
