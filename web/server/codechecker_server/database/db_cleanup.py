@@ -9,7 +9,7 @@
 Contains housekeeping routines that are used to remove expired, obsolete,
 or dangling records from the database.
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import sqlalchemy
 from sqlalchemy.orm import sessionmaker
@@ -21,6 +21,7 @@ from codechecker_common import util
 from codechecker_common.logger import get_logger
 
 from .database import DBSession, disable_transaction_timeouts
+from .datetime_utils import utc_now
 from .run_db_model import \
     AnalysisInfo, AnalysisInfoFile, \
     CheckerSet, \
@@ -67,7 +68,7 @@ def remove_expired_run_locks(product,
             if disable_database_timeouts:
                 disable_transaction_timeouts(session)
 
-            locks_expired_at = datetime.now() - timedelta(
+            locks_expired_at = utc_now() - timedelta(
                 seconds=RUN_LOCK_TIMEOUT_IN_DATABASE)
 
             count = session.query(RunLock) \
@@ -476,7 +477,7 @@ def delete_expired_auth_sessions(config_db_sessionmaker: sessionmaker,
             if disable_database_timeouts:
                 disable_transaction_timeouts(session)
 
-            cutoff_date = (datetime.now() - timedelta(
+            cutoff_date = (utc_now() - timedelta(
                 seconds=session_lifetime))
 
             if user_name:

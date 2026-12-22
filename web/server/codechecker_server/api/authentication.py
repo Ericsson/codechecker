@@ -37,11 +37,14 @@ from ..database.config_db_model import Product, ProductPermission, Session, \
     OAuthSession, PersonalAccessToken as PersonalAccessTokenDB, \
     SystemPermission
 from ..database.database import DBSession
+from ..database.datetime_utils import utc_now
 from ..permissions import handler_from_scope_params as make_handler, \
     require_manager, require_permission
 from ..server import permissions
 from ..session_manager import (SessionManager, generate_session_token,
                                _Session)
+
+from .common import datetime_to_api_str
 
 
 LOG = get_logger('server')
@@ -171,7 +174,7 @@ class ThriftAuthHandler:
                                                     provider)):
             raise TypeError("All OAuth fields must be strings")
         try:
-            date = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            date = utc_now()
             with DBSession(self.__config_db) as session:
                 session.query(OAuthSession) \
                     .filter(OAuthSession.expires_at < date) \
@@ -185,7 +188,7 @@ class ThriftAuthHandler:
         try:
             with DBSession(self.__config_db) as session:
                 LOG.debug(f"State {state} insertion started.")
-                date = (datetime.datetime.now() +
+                date = (utc_now() +
                         datetime.timedelta(minutes=15))
 
                 oauth_session_entry = OAuthSession(state=state,
@@ -335,7 +338,7 @@ class ThriftAuthHandler:
                     codechecker_api_shared.ttypes.ErrorCode.AUTH_DENIED,
                     "OAuth authentication is not enabled.")
 
-            date_time = datetime.datetime.now()
+            date_time = utc_now()
             parsed_query = parse_qs(urlparse(url).query)
             state = parsed_query.get("state")[0]
             code_verifier_db = None
@@ -404,7 +407,7 @@ class ThriftAuthHandler:
                         "OAuth token fetch failed. Token is empty or "
                         "incomplete.")
 
-                current_date = datetime.datetime.now()
+                current_date = utc_now()
                 access_token_expires_at = current_date + \
                     datetime.timedelta(seconds=oauth_token['expires_in'])
             except Exception as ex:
@@ -775,7 +778,7 @@ class ThriftAuthHandler:
                 result.append(SessionTokenData(
                     "",
                     t.description,
-                    str(t.last_access)
+                    datetime_to_api_str(t.last_access)
                 ))
 
             return result
@@ -840,8 +843,8 @@ class ThriftAuthHandler:
                 token,
                 name,
                 description,
-                str(access_token.last_access),
-                str(access_token.expiration))
+                datetime_to_api_str(access_token.last_access),
+                datetime_to_api_str(access_token.expiration))
 
     @timeit
     def removePersonalAccessToken(self, name):
@@ -883,8 +886,8 @@ class ThriftAuthHandler:
                     "",
                     t.token_name,
                     t.description,
-                    str(t.last_access),
-                    str(t.expiration)
+                    datetime_to_api_str(t.last_access),
+                    datetime_to_api_str(t.expiration)
                 ))
 
             return result
