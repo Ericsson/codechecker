@@ -35,9 +35,7 @@ def build_stat_coll_cmd(action, config, source):
            '--analyzer-output', 'text']
 
     for plugin in ClangSA.analyzer_plugins():
-        cmd.extend(["-Xclang", "-plugin",
-                    "-Xclang", "checkercfg",
-                    "-Xclang", "-load",
+        cmd.extend(["-Xclang", "-load",
                     "-Xclang", plugin])
 
     cmd.extend(config.analyzer_extra_arguments)

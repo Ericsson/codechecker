@@ -10,6 +10,7 @@ import argparse
 import os
 import unittest
 from unittest import mock
+from codechecker_analyzer.analyzers.clangsa import statistics
 from codechecker_analyzer.analyzers.clangsa.analyzer import ClangSA
 from codechecker_analyzer.analyzers.gcc.analyzer import Gcc
 from codechecker_analyzer.analyzers.gcc.config_handler import \
@@ -167,6 +168,51 @@ class AnalyzerCommandClangSATest(unittest.TestCase):
         mllvm_pos = cmd.index('-mllvm')
         self.assertEqual(cmd[mllvm_pos + 1],
                          '-x86-speculative-load-hardening')
+
+    def assert_plugin_loaded(self, cmd, plugin):
+        """
+        Check that the plugin is loaded without referring to it by name. The
+        name which a plugin registers itself with is not known by CodeChecker.
+        """
+        load_pos = cmd.index('-load')
+        self.assertEqual(cmd[load_pos - 1:load_pos + 3],
+                         ['-Xclang', '-load', '-Xclang', plugin])
+        self.assertNotIn('-plugin', cmd)
+
+    def test_checker_plugin_load(self):
+        """
+        Regression test for
+        https://github.com/Ericsson/codechecker/issues/3593
+
+        Checker plugins must be usable in the analyzer command regardless of
+        the plugin name.
+        """
+        plugin = '/path/to/libmyplugin.so'
+        analyzer = create_analyzer_sa()
+        result_handler = create_result_handler(analyzer)
+
+        with mock.patch.object(
+                ClangSA, 'analyzer_plugins', return_value=[plugin]):
+            cmd = analyzer.construct_analyzer_cmd(result_handler)
+
+        self.assert_plugin_loaded(cmd, plugin)
+
+    def test_checker_plugin_load_statistics(self):
+        """
+        Same as above for the command which collects the statistics.
+        """
+        plugin = '/path/to/libmyplugin.so'
+        analyzer = create_analyzer_sa()
+
+        with mock.patch.object(
+                ClangSA, 'analyzer_plugins', return_value=[plugin]), \
+            mock.patch.object(
+                ClangSA, 'get_analyzer_checkers',
+                return_value=[('statisticscollector.ReturnValueCheck', '')]):
+            cmd, _ = statistics.build_stat_coll_cmd(
+                analyzer.buildaction, analyzer.config_handler, 'main.cpp')
+
+        self.assert_plugin_loaded(cmd, plugin)
 
 
 class AnalyzerCommandGccTest(unittest.TestCase):
