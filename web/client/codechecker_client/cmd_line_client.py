@@ -900,6 +900,11 @@ def get_source_line_contents(
     """
     source_lines = defaultdict(set)
     for report_data in reports:
+        if report_data.line is None:
+            LOG.error("Report %s in run %s has no source line number. "
+                      "Cannot retrieve its source line contents.",
+                      report_data.reportId, report_data.runId)
+            sys.exit(1)
         source_lines[report_data.fileId].add(report_data.line)
 
     lines_in_files_requested = []
