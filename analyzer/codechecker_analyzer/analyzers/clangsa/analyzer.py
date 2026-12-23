@@ -501,9 +501,7 @@ class ClangSA(analyzer_base.SourceAnalyzer):
                             '-Qunused-arguments']
 
             for plugin in ClangSA.analyzer_plugins():
-                analyzer_cmd.extend(["-Xclang", "-plugin",
-                                     "-Xclang", "checkercfg",
-                                     "-Xclang", "-load",
+                analyzer_cmd.extend(["-Xclang", "-load",
                                      "-Xclang", plugin])
 
             analyzer_mode = 'plist-multi-file'
