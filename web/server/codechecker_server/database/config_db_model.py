@@ -427,6 +427,35 @@ class BackgroundTask(Base):
         return not self.is_in_terminated_state and not self.cancel_flag
 
 
+class ProductRequest(Base):
+    __tablename__ = 'requests'
+
+    id = Column(Integer, autoincrement=True, primary_key=True)
+    user_name = Column(String, nullable=False)
+    contact_email = Column(String, nullable=False)
+    endpoint = Column(String, nullable=False)
+    request_type = Column(
+        Enum('NEW_PRODUCT', 'PRODUCT_REMOVAL', name='product_request_type'),
+        nullable=False,
+    )
+    status = Column(
+        Enum('NEW', 'APPROVED', 'REJECTED', name='product_request_status'),
+        nullable=False,
+        server_default='NEW',
+    )
+    approver = Column(String, nullable=True)
+    request_date = Column(DateTime, nullable=False)
+
+    def __init__(self, user_name, contact_email, endpoint, request_type):
+        self.user_name = user_name
+        self.contact_email = contact_email
+        self.endpoint = endpoint
+        self.request_type = request_type
+        self.status = 'NEW'
+        self.approver = None
+        self.request_date = datetime.now()
+
+
 IDENTIFIER = {
     'identifier': "ConfigDatabase",
     'orm_meta': CC_META

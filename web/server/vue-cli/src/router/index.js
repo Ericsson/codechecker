@@ -39,6 +39,15 @@ const router = createRouter({
       component: () => import("@/views/NewFeatures")
     },
     {
+      path: "/product-requests",
+      name: "product-requests",
+      meta: {
+        title: "Product Requests",
+        requiresAuth: true
+      },
+      component: () => import("@/views/ProductRequests")
+    },
+    {
       path: "/404",
       name: "404",
       meta: { title: "Not Found" },

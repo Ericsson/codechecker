@@ -4,6 +4,7 @@ import EditProductBtn from "./EditProductBtn";
 import NewProductBtn from "./NewProductBtn";
 import ProductConfigForm from "./ProductConfigForm";
 import ProductNameColumn from "./ProductNameColumn";
+import RequestProductBtn from "./RequestProductBtn";
 
 export {
   DeleteProductBtn,
@@ -11,5 +12,6 @@ export {
   EditProductBtn,
   NewProductBtn,
   ProductConfigForm,
-  ProductNameColumn
+  ProductNameColumn,
+  RequestProductBtn
 };

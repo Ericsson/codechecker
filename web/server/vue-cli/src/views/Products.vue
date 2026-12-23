@@ -53,6 +53,23 @@
                   :is-super-user="isSuperUser"
                   @on-complete="onCompleteNewProduct"
                 />
+
+                <v-btn
+                  v-if="isSuperUser"
+                  id="product-requests-btn"
+                  class="mr-2"
+                  height="40"
+                  color="primary"
+                  variant="outlined"
+                  :to="{ name: 'product-requests' }"
+                >
+                  <template v-slot:prepend>
+                    <v-icon>mdi-inbox-full</v-icon>
+                  </template>
+                  Product requests
+                </v-btn>
+
+                <request-product-btn />
               </span>
 
               <v-btn
@@ -170,7 +187,8 @@ import {
   EditAnnouncementBtn,
   EditProductBtn,
   NewProductBtn,
-  ProductNameColumn
+  ProductNameColumn,
+  RequestProductBtn
 } from "@/components/Product/";
 
 const itemsPerPageOptions = [

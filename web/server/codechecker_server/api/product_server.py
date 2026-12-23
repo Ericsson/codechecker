@@ -29,7 +29,8 @@ from codechecker_server.profiler import timeit
 from codechecker_web.shared import convert
 
 from .. import permissions
-from ..database.config_db_model import IDENTIFIER, Product, ProductPermission
+from ..database.config_db_model import IDENTIFIER, Product, \
+    ProductPermission, ProductRequest
 from ..database.database import DBSession, SQLServer, SQLiteDatabase, \
     conv, escape_like
 from ..routing import is_valid_product_endpoint
@@ -976,5 +977,224 @@ class ThriftProductHandler:
             self.__server.remove_product(product.endpoint)
 
             session.delete(product)
+            session.commit()
+            return True
+
+    def __current_user_name(self):
+        if self.__auth_session and self.__auth_session.user:
+            return self.__auth_session.user
+        return "Anonymous"
+
+    @timeit
+    def requestProduct(self, contact_email, endpoint, request_type):
+        """
+        Submit a request for creating a new product or removing an existing
+        one. Any logged-in user can submit; removal requests require
+        PRODUCT_ADMIN (or SUPERUSER) on the target product.
+        """
+        if self.__server.manager.is_enabled and (
+            not self.__auth_session or not self.__auth_session.user
+        ):
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.UNAUTHORIZED,
+                "You must be logged in to submit a product request.")
+
+        user_name = self.__current_user_name()
+        email = (contact_email or "").strip()
+        if not email or "@" not in email:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "A valid contact email is required.")
+
+        type_map = {
+            ttypes.ProductRequestType.NEW_PRODUCT: 'NEW_PRODUCT',
+            ttypes.ProductRequestType.PRODUCT_REMOVAL: 'PRODUCT_REMOVAL',
+        }
+        request_type_str = type_map.get(request_type)
+        if request_type_str is None:
+            raise codechecker_api_shared.ttypes.RequestFailed(
+                codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                "Invalid product request type.")
+
+        target_endpoint = (endpoint or "").strip()
+
+        with DBSession(self.__session) as session:
+            if request_type_str == 'NEW_PRODUCT':
+                if not is_valid_product_endpoint(target_endpoint):
+                    raise codechecker_api_shared.ttypes.RequestFailed(
+                        codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                        "The specified endpoint is invalid.")
+                if session.query(Product).filter(
+                        Product.endpoint == target_endpoint).first():
+                    raise codechecker_api_shared.ttypes.RequestFailed(
+                        codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                        f"A product endpoint '/{target_endpoint}' is already "
+                        "configured!")
+            else:
+                product = session.query(Product).filter(
+                    Product.endpoint == target_endpoint).first()
+                if product is None:
+                    raise codechecker_api_shared.ttypes.RequestFailed(
+                        codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                        f"Product '/{target_endpoint}' does not exist!")
+                # Non-product-admins must be rejected immediately without
+                # recording the request in the database.
+                self.__require_permission(
+                    [permissions.PRODUCT_ADMIN, permissions.SUPERUSER],
+                    {'config_db_session': session, 'productID': product.id})
+
+            req = ProductRequest(
+                user_name=user_name,
+                contact_email=email,
+                endpoint=target_endpoint,
+                request_type=request_type_str,
+            )
+            session.add(req)
+            session.commit()
+            return req.id
+
+    @timeit
+    def getProductRequests(self):
+        """
+        Return all product creation/removal requests for SUPERUSER review.
+        """
+        self.__require_permission([permissions.SUPERUSER])
+
+        type_enum = {
+            'NEW_PRODUCT': ttypes.ProductRequestType.NEW_PRODUCT,
+            'PRODUCT_REMOVAL': ttypes.ProductRequestType.PRODUCT_REMOVAL,
+        }
+        status_enum = {
+            'NEW': ttypes.ProductRequestStatus.NEW,
+            'APPROVED': ttypes.ProductRequestStatus.APPROVED,
+            'REJECTED': ttypes.ProductRequestStatus.REJECTED,
+        }
+
+        with DBSession(self.__session) as session:
+            rows = session.query(ProductRequest).order_by(
+                ProductRequest.request_date.desc(),
+                ProductRequest.id.desc()
+            ).all()
+            return [
+                ttypes.ProductRequest(
+                    id=row.id,
+                    userName=row.user_name,
+                    contactEmail=row.contact_email,
+                    endpoint=row.endpoint,
+                    requestType=type_enum[row.request_type],
+                    status=status_enum[row.status],
+                    approver=row.approver,
+                    requestDate=row.request_date.isoformat(),
+                )
+                for row in rows
+            ]
+
+    @timeit
+    def approveProductRequest(self, request_id):
+        """
+        Approve a pending product request and immediately create or remove
+        the target product.
+        """
+        self.__require_permission([permissions.SUPERUSER])
+        approver = self.__current_user_name()
+
+        with DBSession(self.__session) as session:
+            req = session.get(ProductRequest, request_id)
+            if req is None:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                    f"Product request {request_id} does not exist!")
+            if req.status != 'NEW':
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    f"Product request {request_id} has already been "
+                    f"{req.status.lower()}!")
+
+            endpoint = req.endpoint
+            request_type = req.request_type
+            requester = req.user_name
+
+        if request_type == 'NEW_PRODUCT':
+            defaults = self.__server.manager.get_product_default_connection()
+            engine = defaults.get("engine") or "sqlite"
+            if engine == "postgresql":
+                username = defaults.get("username")
+                dbc = ttypes.DatabaseConnection(
+                    engine="postgresql",
+                    host=defaults.get("host") or "localhost",
+                    port=defaults.get("port") or 5432,
+                    username_b64=convert.to_b64(username)
+                    if username else None,
+                    database=endpoint,
+                )
+            else:
+                dbc = ttypes.DatabaseConnection(
+                    engine="sqlite",
+                    host="",
+                    port=0,
+                    username_b64="",
+                    database=f"{endpoint}.sqlite",
+                )
+
+            prod_cfg = ttypes.ProductConfiguration(
+                endpoint=endpoint,
+                displayedName_b64=convert.to_b64(endpoint),
+                connection=dbc,
+            )
+            self.addProduct(prod_cfg)
+
+            if requester and requester not in ("Anonymous", "*"):
+                with DBSession(self.__session) as session:
+                    new_prod = session.query(Product).filter(
+                        Product.endpoint == endpoint).one()
+                    admin_handler = permissions.handler_from_scope_params(
+                        permissions.PRODUCT_ADMIN,
+                        {
+                            'config_db_session': session,
+                            'productID': new_prod.id,
+                        })
+                    admin_handler.add_permission(
+                        requester, is_group=False, user_name=approver)
+                    session.commit()
+        else:
+            with DBSession(self.__session) as session:
+                product = session.query(Product).filter(
+                    Product.endpoint == endpoint).first()
+                if product is None:
+                    raise codechecker_api_shared.ttypes.RequestFailed(
+                        codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                        f"Product '/{endpoint}' does not exist!")
+                product_id = product.id
+            self.removeProduct(product_id)
+
+        with DBSession(self.__session) as session:
+            req = session.get(ProductRequest, request_id)
+            req.status = 'APPROVED'
+            req.approver = approver
+            session.commit()
+            return True
+
+    @timeit
+    def rejectProductRequest(self, request_id):
+        """
+        Reject a pending product request.
+        """
+        self.__require_permission([permissions.SUPERUSER])
+        approver = self.__current_user_name()
+
+        with DBSession(self.__session) as session:
+            req = session.get(ProductRequest, request_id)
+            if req is None:
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.DATABASE,
+                    f"Product request {request_id} does not exist!")
+            if req.status != 'NEW':
+                raise codechecker_api_shared.ttypes.RequestFailed(
+                    codechecker_api_shared.ttypes.ErrorCode.GENERAL,
+                    f"Product request {request_id} has already been "
+                    f"{req.status.lower()}!")
+
+            req.status = 'REJECTED'
+            req.approver = approver
             session.commit()
             return True
