@@ -1480,6 +1480,15 @@ If you want to run the analysis with a specific compiler configuration
 instead of the auto-detection you can pass that to the
 `--compiler-info-file compiler_info.json` parameter.
 
+Automatic detection expects GCC-compatible compiler output, including the
+`-v` option. A compiler that does not support these queries (for example,
+Arm Compiler 5's `armcc`) may not provide the implicit include directories
+or target information. In this case, supply a compiler information file
+containing the actual include directories, target and language standard
+for the toolchain. Each entry must match the compiler path, language and
+relevant compiler flags used by the compilation database. An unmatched
+entry does not trigger automatic detection when the file is supplied.
+
 There are some standard locations which compilers use in order to find standard
 header files. These paths are hard-coded in GCC compiler. CodeChecker is able
 to collect these so the analysis process can run in the same environment as the
