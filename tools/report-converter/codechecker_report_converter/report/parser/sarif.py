@@ -9,6 +9,7 @@
 import json
 import logging
 import os
+import re
 
 from sarif import loader  # type: ignore
 
@@ -268,6 +269,12 @@ class Parser(BaseParser):
             return None
 
         uri = artifact_loc.get("uri")
+
+        # GCC adds "uriBaseId" to every path which does not start with '/', so
+        # absolute Windows paths (drive letter or UNC) get it too. These are
+        # plain paths which must be neither prefixed nor parsed as URLs.
+        if uri and re.match(r"[A-Za-z]:[\\/]|\\\\", uri):
+            return get_or_create_file(uri, self._file_cache)
 
         if "uriBaseId" in artifact_loc:
             uri = self._resolve_uri_base_id(

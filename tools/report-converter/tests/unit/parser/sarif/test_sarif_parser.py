@@ -11,7 +11,9 @@ Test the parsing of the sarif files.
 """
 
 
+import json
 import os
+import tempfile
 import unittest
 
 from codechecker_report_converter.report import BugPathEvent, File, Report, \
@@ -65,3 +67,38 @@ class SarifParserTestCase(unittest.TestCase):
             result['codeFlows'][0]['threadFlows'][0]['locations'][0]
             ['location']['physicalLocation']['artifactLocation']['uri'],
             'file://src/util.c')
+
+    def test_absolute_windows_uri_with_uri_base_id(self):
+        """
+        GCC adds "uriBaseId" to every path which does not start with '/', so
+        absolute Windows paths have it too. These must not be prefixed.
+        """
+        paths = [
+            r'C:\project\src\file.c',
+            'C:/project/src/file.c',
+            r'\\server\share\file.c']
+
+        data = {
+            'version': '2.1.0',
+            'runs': [{
+                'tool': {'driver': {'name': 'GNU C17', 'rules': []}},
+                'originalUriBaseIds': {
+                    'PWD': {'uri': 'file://C:\\project\\build/'}},
+                'results': [{
+                    'ruleId': '-Wanalyzer-double-free',
+                    'message': {'text': 'double-free'},
+                    'locations': [{'physicalLocation': {
+                        'artifactLocation': {'uri': path, 'uriBaseId': 'PWD'},
+                        'region': {'startLine': 3, 'startColumn': 5}}}]
+                } for path in paths]
+            }]
+        }
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            sarif_file = os.path.join(tmp_dir, 'gcc.sarif')
+            with open(sarif_file, 'w', encoding='utf-8') as f:
+                json.dump(data, f)
+
+            reports = report_file.get_reports(sarif_file)
+
+        self.assertEqual([r.file.path for r in reports], paths)
