@@ -84,3 +84,40 @@ class ListRunsEnabledCheckersTest(unittest.TestCase):
         stats = run_data["analyzerStatistics"]["clangsa"]
         self.assertIn("enabledCheckers", stats)
         self.assertEqual(stats["enabledCheckers"], ["a"])
+
+
+class SourceLineContentsTest(unittest.TestCase):
+    def test_requests_unique_source_lines(self):
+        client = Mock()
+        reports = [
+            cmd_line_client.ttypes.ReportData(fileId=1, line=5),
+            cmd_line_client.ttypes.ReportData(fileId=1, line=5),
+            cmd_line_client.ttypes.ReportData(fileId=1, line=6),
+        ]
+
+        result = cmd_line_client.get_source_line_contents(client, reports)
+
+        client.getLinesInSourceFileContents.assert_called_once_with(
+            [cmd_line_client.ttypes.LinesInFilesRequested(
+                fileId=1, lines={5, 6})],
+            cmd_line_client.ttypes.Encoding.BASE64)
+        self.assertIs(result,
+                      client.getLinesInSourceFileContents.return_value)
+
+    def test_missing_source_line_reports_error_before_request(self):
+        client = Mock()
+        reports = [
+            cmd_line_client.ttypes.ReportData(fileId=1, line=5),
+            cmd_line_client.ttypes.ReportData(
+                fileId=1, line=None, reportId=42, runId=7),
+        ]
+
+        with patch.object(cmd_line_client, 'LOG') as log:
+            with self.assertRaises(SystemExit) as exc:
+                cmd_line_client.get_source_line_contents(client, reports)
+
+        self.assertEqual(exc.exception.code, 1)
+        log.error.assert_called_once_with(
+            "Report %s in run %s has no source line number. "
+            "Cannot retrieve its source line contents.", 42, 7)
+        client.getLinesInSourceFileContents.assert_not_called()
