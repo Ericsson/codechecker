@@ -72,6 +72,29 @@ enum ProductSortMode {
   LATEST_STORE_DESC
 }
 
+enum ProductRequestType {
+  NEW_PRODUCT,
+  PRODUCT_REMOVAL
+}
+
+enum ProductRequestStatus {
+  NEW,
+  APPROVED,
+  REJECTED
+}
+
+struct ProductRequest {
+  1:          i64                  id,
+  2:          string               userName,
+  3:          string               contactEmail,
+  4:          string               endpoint,
+  5:          ProductRequestType   requestType,
+  6:          ProductRequestStatus status,
+  7: optional string               approver,
+  8:          string               requestDate
+}
+typedef list<ProductRequest> ProductRequests
+
 service codeCheckerProductService {
 
   // Returns the CodeChecker version that is running on the server.
@@ -127,6 +150,31 @@ service codeCheckerProductService {
 
   // PERMISSION: SUPERUSER
   bool removeProduct(1: i64 productId)
-                     throws (1: shared.RequestFailed requestError)
+                     throws (1: shared.RequestFailed requestError),
+
+  // *** Handling product creation / removal requests *** //
+
+  // Submit a request for creating a new product or removing an existing one.
+  // Any logged-in user may submit; for PRODUCT_REMOVAL the caller must be
+  // PRODUCT_ADMIN of the target product.
+  i64 requestProduct(1: string contactEmail,
+                     2: string endpoint,
+                     3: ProductRequestType requestType)
+                     throws (1: shared.RequestFailed requestError),
+
+  // List all product requests.
+  // PERMISSION: SUPERUSER
+  ProductRequests getProductRequests()
+                                     throws (1: shared.RequestFailed requestError),
+
+  // Approve a pending product request and immediately create or remove the product.
+  // PERMISSION: SUPERUSER
+  bool approveProductRequest(1: i64 requestId)
+                             throws (1: shared.RequestFailed requestError),
+
+  // Reject a pending product request.
+  // PERMISSION: SUPERUSER
+  bool rejectProductRequest(1: i64 requestId)
+                            throws (1: shared.RequestFailed requestError)
 
 }
