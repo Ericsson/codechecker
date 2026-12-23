@@ -119,6 +119,12 @@ the report-converter, refer to the [relevant documentation file](./report-conver
 
 Note: key-value pairs can be in any order per the plist specification.
 
+For diagnostics in macros, Clang may record the macro expansion location in
+the plist while its text diagnostic points to a different source location.
+CodeChecker uses the recorded main diagnostic location. The exact location
+inside a macro argument cannot in general be inferred from that coordinate,
+particularly when multiple diagnostics share a macro expansion location.
+
 
 ### Structure of an Empty .plist File
 
