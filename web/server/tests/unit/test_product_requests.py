@@ -51,6 +51,7 @@ class _FakeServer:
         return self.products.get(endpoint)
 
     def add_product(self, orm_prod, init_db=False):
+        del init_db
         self.products[orm_prod.endpoint] = SimpleNamespace(
             last_connection_failure=None
         )
@@ -59,6 +60,7 @@ class _FakeServer:
         self.products.pop(endpoint, None)
 
     def is_database_used(self, product):
+        del product
         return False
 
 
@@ -75,10 +77,10 @@ class ProductRequestsTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:')
         Base.metadata.create_all(self.engine)
-        self.Session = sessionmaker(bind=self.engine)
+        self.session_factory = sessionmaker(bind=self.engine)
 
         # Seed a SUPERUSER ('root') and a normal product admin ('alice').
-        with self.Session() as session:
+        with self.session_factory() as session:
             session.add(SystemPermission('SUPERUSER', 'root', False))
             existing = Product(
                 'existing_prod', 'sqlite_step://existing_prod.sqlite',
@@ -101,7 +103,7 @@ class ProductRequestsTest(unittest.TestCase):
         return ThriftProductHandler(
             self.server,
             _make_auth_session(user, is_root=is_root) if user else None,
-            self.Session,
+            self.session_factory,
             None,
             '6.29.0',
         )
@@ -144,7 +146,7 @@ class ProductRequestsTest(unittest.TestCase):
             ttypes.ProductRequestType.NEW_PRODUCT,
         )
 
-        with self.Session() as session:
+        with self.session_factory() as session:
             row = session.get(ProductRequest, req_id)
             self.assertIsNotNone(row)
             self.assertEqual(row.user_name, 'bob')
@@ -183,7 +185,7 @@ class ProductRequestsTest(unittest.TestCase):
             ctx.exception.errorCode,
             codechecker_api_shared.ttypes.ErrorCode.UNAUTHORIZED,
         )
-        with self.Session() as session:
+        with self.session_factory() as session:
             self.assertEqual(session.query(ProductRequest).count(), 0)
 
     def test_request_removal_allows_product_admin(self):
@@ -193,7 +195,7 @@ class ProductRequestsTest(unittest.TestCase):
             'existing_prod',
             ttypes.ProductRequestType.PRODUCT_REMOVAL,
         )
-        with self.Session() as session:
+        with self.session_factory() as session:
             row = session.get(ProductRequest, req_id)
             self.assertEqual(row.user_name, 'alice')
             self.assertEqual(row.request_type, 'PRODUCT_REMOVAL')
@@ -211,7 +213,8 @@ class ProductRequestsTest(unittest.TestCase):
             ThriftProductHandler, 'addProduct', autospec=True
         ) as mock_add:
             def _fake_add(self_handler, prod_cfg):
-                with self.Session() as session:
+                del self_handler
+                with self.session_factory() as session:
                     p = Product(
                         prod_cfg.endpoint,
                         f'sqlite_step://{prod_cfg.endpoint}.sqlite',
@@ -224,7 +227,7 @@ class ProductRequestsTest(unittest.TestCase):
             mock_add.side_effect = _fake_add
             self.assertTrue(root_handler.approveProductRequest(req_id))
 
-        with self.Session() as session:
+        with self.session_factory() as session:
             row = session.get(ProductRequest, req_id)
             self.assertEqual(row.status, 'APPROVED')
             self.assertEqual(row.approver, 'root')

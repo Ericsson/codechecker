@@ -106,7 +106,7 @@ import { authService, handleThriftError, prodService } from "@cc-api";
 import { ProductRequestStatus, ProductRequestType } from "@cc/prod-types";
 import { Permission } from "@cc/shared-types";
 
-import { useDateUtils } from "@/composables";
+import { useDateUtils } from "@/composables/useDateUtils";
 import { ADD_ERROR } from "@/store/mutations.type";
 
 const store = useStore();
