@@ -19,6 +19,7 @@ import tempfile
 import unittest
 
 from codechecker_report_converter.analyzers.clang_tidy import analyzer_result
+from codechecker_report_converter.analyzers.clang_tidy.parser import Parser
 from codechecker_report_converter.report.parser import plist
 
 
@@ -113,3 +114,24 @@ class ClangTidyAnalyzerResultTestCase(unittest.TestCase):
         """ Test for the tidy7.plist file. """
         self.__check_analyzer_result('tidy7.out', 'test7.cpp_clang-tidy.plist',
                                      ['files/test7.cpp'], 'tidy7.plist')
+
+    def test_relative_paths(self):
+        """ Test relative paths against the compilation directory. """
+        build_dir = os.path.join(self.cc_result_dir, 'build')
+        os.makedirs(build_dir)
+
+        lines = [
+            '../other.hpp:2:10: warning: circular dependency '
+            '[misc-header-include-cycle]',
+            '../some_header.hpp:2:10: note: included from here'
+        ]
+
+        reports = list(Parser(build_dir).get_reports_from_iter(lines))
+
+        self.assertEqual(len(reports), 1)
+        self.assertEqual(
+            reports[0].file.path,
+            os.path.join(self.cc_result_dir, 'other.hpp'))
+        self.assertEqual(
+            reports[0].bug_path_events[0].file.path,
+            os.path.join(self.cc_result_dir, 'some_header.hpp'))
