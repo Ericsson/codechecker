@@ -48,7 +48,8 @@ class ClangTidyResultHandler(ResultHandler):
         LOG.debug_analyzer(self.analyzer_stdout)
         tidy_stdout = self.analyzer_stdout.splitlines()
 
-        reports = Parser().get_reports_from_iter(tidy_stdout)
+        reports = Parser(
+            self.buildaction.directory).get_reports_from_iter(tidy_stdout)
         reports = [r for r in reports if not r.skip(skip_handlers)]
 
         # In the earlier versions of CodeChecker Clang Tidy never used context

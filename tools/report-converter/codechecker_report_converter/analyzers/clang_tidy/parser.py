@@ -24,8 +24,9 @@ LOG = logging.getLogger('report-converter')
 class Parser(BaseParser):
     """ Parser for clang-tidy console output. """
 
-    def __init__(self):
+    def __init__(self, working_directory=''):
         super().__init__()
+        self.working_directory = working_directory
 
         # Regex for parsing a clang-tidy message.
         self.message_line_re = re.compile(
@@ -78,7 +79,9 @@ class Parser(BaseParser):
         checker_names = match.group('checker').strip().split(",")
         report = Report(
             get_or_create_file(
-                os.path.abspath(match.group('path')), self._file_cache),
+                os.path.abspath(os.path.join(
+                    self.working_directory, match.group('path'))),
+                self._file_cache),
             int(match.group('line')),
             int(match.group('column')),
             match.group('message').strip(),
@@ -187,7 +190,9 @@ class Parser(BaseParser):
             report.bug_path_events.append(BugPathEvent(
                 match.group('message').strip(),
                 get_or_create_file(
-                    os.path.abspath(match.group('path')), self._file_cache),
+                    os.path.abspath(os.path.join(
+                        self.working_directory, match.group('path'))),
+                    self._file_cache),
                 int(match.group('line')),
                 int(match.group('column'))))
 
