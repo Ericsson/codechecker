@@ -400,7 +400,7 @@ class SQLServer(metaclass=ABCMeta):
                 query_cache_size=0,
                 poolclass=NullPool)
 
-        elif drivername == "postgresql+psycopg2":
+        elif drivername == "postgresql+psycopg":
             engine = sqlalchemy.create_engine(
                 self.get_connection_string(),
                 # Wait maximum 60 seconds when connecting before timing out.
@@ -586,7 +586,7 @@ class PostgreSQLServer(SQLServer):
                                                          self.user)
 
         extra_args = {}
-        if driver == "psycopg2":
+        if driver == "psycopg":
             extra_args = {'client_encoding': 'utf8'}
         return URL.create(
             drivername='postgresql+' + driver,

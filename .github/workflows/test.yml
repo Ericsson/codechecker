@@ -151,7 +151,7 @@ jobs:
 
     strategy:
       matrix:
-        database: [sqlite, psql_pg8000, psql_psycopg2]
+        database: [sqlite, psql_pg8000, psql_psycopg]
 
     steps:
       - uses: actions/checkout@v2

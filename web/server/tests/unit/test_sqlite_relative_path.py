@@ -35,7 +35,7 @@ class SqliteRelativePathTest(unittest.TestCase):
 
     def test_leaves_postgresql_connection_unchanged(self):
         connection_string = \
-            'postgresql+psycopg2://user:pass@host:5432/dbname'
+            'postgresql+psycopg://user:pass@host:5432/dbname'
         resolved = SQLServer.resolve_sqlite_relative_path(
             connection_string, '/work/cfg')
         self.assertEqual(resolved, connection_string)

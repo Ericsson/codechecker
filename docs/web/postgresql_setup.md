@@ -18,9 +18,9 @@ Table of Contents
  *  [PostgreSQL](http://www.postgresql.org) (> `9.3.5`)
     (optional)
  *  At least one database connector library for PostgreSQL support required:
-    - [psycopg2](https://psycopg.org/) (> `2.5.4`) or
+    - [psycopg](https://psycopg.org/) (>= `3.2`) or
     - [pg8000](https://github.com/mfenniak/pg8000) (>= `1.10.0`)
-    - [PyPi psycopg2](https://pypi.python.org/pypi/psycopg2/2.6.1)
+    - [PyPi psycopg](https://pypi.org/project/psycopg/)
       **(Requires `lbpq`!)**
     - [PyPi pg8000](https://pypi.python.org/pypi/pg8000)
 

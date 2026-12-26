@@ -43,15 +43,15 @@ def get_postgresql_driver_name():
 
         try:
             # pylint: disable=W0611
-            import psycopg2
-            return "psycopg2"
+            import psycopg
+            return "psycopg"
         except Exception:
             # pylint: disable=W0611
             import pg8000
             return "pg8000"
     except Exception as ex:
         LOG.error(str(ex))
-        LOG.error('Failed to import psycopg2 or pg8000 module.')
+        LOG.error('Failed to import psycopg or pg8000 module.')
         raise
 
 

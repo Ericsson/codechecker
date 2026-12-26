@@ -26,7 +26,7 @@ from codechecker_common.logger import get_logger
 from codechecker_common.util import is_valid_postgresql_db_name
 
 from codechecker_server.profiler import timeit
-from codechecker_web.shared import convert
+from codechecker_web.shared import convert, host_check
 
 from .. import permissions
 from ..database.config_db_model import IDENTIFIER, Product, ProductPermission
@@ -517,24 +517,24 @@ class ThriftProductHandler:
             return True
 
         db_host = product_info.host
-        db_engine = product_info.engine
+        db_driver = host_check.get_postgresql_driver_name()
         db_port = int(product_info.port)
         db_user = convert.from_b64(product_info.username_b64)
         db_pass = convert.from_b64(product_info.password_b64)
         db_name = product_info.database
 
         engine_url = URL.create(
-            drivername=db_engine,
+            drivername=f'postgresql+{db_driver}',
             username=db_user,
             password=db_pass,
             host=db_host,
             port=db_port,
             database='postgres'
         )
-        engine = create_engine(engine_url)
+        # CREATE DATABASE cannot run inside a transaction block.
+        engine = create_engine(engine_url, isolation_level='AUTOCOMMIT')
         try:
             with engine.connect() as conn:
-                conn.execute(text("commit"))
                 LOG.info("Creating database '%s'", db_name)
                 quoted_db_name = engine.dialect.identifier_preparer \
                     .quote_identifier(db_name)

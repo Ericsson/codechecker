@@ -42,7 +42,7 @@ make test_clean
 ## Run tests with PostgreSQL
 At least one of the database drivers needs to be available to use the
 PostgreSQL database backend.
-`psycopg2` is used by default if not found `pg8000` is used.
+`psycopg` is used by default if not found `pg8000` is used.
 
 ## Pytest configuration
 `pytest.ini` configuration file in the repository root is used to configure running the tests:
