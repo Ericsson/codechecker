@@ -4,7 +4,7 @@
 # Makefile
 PSQL ?= TEST_USE_POSTGRESQL=true
 PG8000 ?= CODECHECKER_DB_DRIVER=pg8000
-PSYCOPG2 ?= CODECHECKER_DB_DRIVER=psycopg2
+PSYCOPG ?= CODECHECKER_DB_DRIVER=psycopg
 DBPORT ?= TEST_DBPORT=5432
 DBUNAME ?= TEST_DBUSERNAME=postgres
 
@@ -133,23 +133,23 @@ test_sqlite_in_env: venv_dev
 	${PYTHON_BIN} $(ROOT)/scripts/test/check_clang.py || exit 1;
 	$(ACTIVATE_DEV_VENV) && $(CLEAR_WORKSPACE_CMD) && $(FUNCTIONAL_TEST_CMD)
 
-test_psql: test_psql_psycopg2 test_psql_pg8000
+test_psql: test_psql_psycopg test_psql_pg8000
 
-test_psql_in_env: test_psql_psycopg2_in_env test_psql_pg8000_in_env
+test_psql_in_env: test_psql_psycopg_in_env test_psql_pg8000_in_env
 
-PSYCOPG2_TEST_CMD = ${PYTHON_BIN} $(ROOT)/scripts/test/check_clang.py || exit 1; \
-  $(DBUNAME) $(DBPORT) $(PSYCOPG2) $(DROP_DB_CMD) && \
-  $(DBUNAME) $(DBPORT) $(PSYCOPG2) $(MAKE_DB_CMD) && \
+PSYCOPG_TEST_CMD = ${PYTHON_BIN} $(ROOT)/scripts/test/check_clang.py || exit 1; \
+  $(DBUNAME) $(DBPORT) $(PSYCOPG) $(DROP_DB_CMD) && \
+  $(DBUNAME) $(DBPORT) $(PSYCOPG) $(MAKE_DB_CMD) && \
   $(CLEAR_WORKSPACE_CMD) && \
-  $(PSQL) $(DBUNAME) $(DBPORT) $(PSYCOPG2) \
+  $(PSQL) $(DBUNAME) $(DBPORT) $(PSYCOPG) \
   $(FUNCTIONAL_TEST_CMD) && \
-  $(DBUNAME) $(DBPORT) $(PSYCOPG2) $(DROP_DB_CMD)
+  $(DBUNAME) $(DBPORT) $(PSYCOPG) $(DROP_DB_CMD)
 
-test_psql_psycopg2:
-	$(PSYCOPG2_TEST_CMD)
+test_psql_psycopg:
+	$(PSYCOPG_TEST_CMD)
 
-test_psql_psycopg2_in_env: venv_dev
-	$(ACTIVATE_DEV_VENV) && $(PSYCOPG2_TEST_CMD)
+test_psql_psycopg_in_env: venv_dev
+	$(ACTIVATE_DEV_VENV) && $(PSYCOPG_TEST_CMD)
 
 PG8000_TEST_CMD = ${PYTHON_BIN} $(ROOT)/scripts/test/check_clang.py || exit 1; \
   $(DBUNAME) $(DBPORT) $(PG8000) $(DROP_DB_CMD) && \
@@ -172,8 +172,8 @@ test_clean:
 test_matrix_sqlite: VENV_DEV_REQ_FILE = web/requirements_py/dev/requirements.txt
 test_matrix_sqlite: test_unit test_sqlite
 
-test_matrix_psql_psycopg2: VENV_DEV_REQ_FILE = web/requirements_py/db_psycopg2/requirements.txt
-test_matrix_psql_psycopg2: test_unit test_psql_psycopg2
+test_matrix_psql_psycopg: VENV_DEV_REQ_FILE = web/requirements_py/db_psycopg/requirements.txt
+test_matrix_psql_psycopg: test_unit test_psql_psycopg
 
 test_matrix_psql_pg8000: VENV_DEV_REQ_FILE = requirements_py/db_pg8000/requirements.txt
 test_matrix_psql_pg8000: test_unit test_psql_pg8000

@@ -43,7 +43,7 @@ ENV CC_UID ${CC_UID}
 
 ARG INSTALL_AUTH=yes
 ARG INSTALL_PG8000=no
-ARG INSTALL_PSYCOPG2=yes
+ARG INSTALL_PSYCOPG=yes
 
 ENV TINI_VERSION v0.18.0
 ENV WAIT_FOR_VERSION v2.1.2
@@ -61,7 +61,7 @@ RUN if [ "$INSTALL_AUTH" = "yes" ] ; then \
         libssl-dev; \
     fi
 
-RUN if [ "$INSTALL_PSYCOPG2" = "yes" ] ; then \
+RUN if [ "$INSTALL_PSYCOPG" = "yes" ] ; then \
       apt-get install -qqy --no-install-recommends \
         libpq-dev; \
     fi
@@ -89,8 +89,8 @@ RUN apt-get update -qq  && \
   && if [ "$INSTALL_PG8000" = "yes" ] ; then \
        pip3 install -r /requirements_py/db_pg8000/requirements.txt; \
      fi \
-  && if [ "$INSTALL_PSYCOPG2" = "yes" ] ; then \
-       pip3 install -r /requirements_py/db_psycopg2/requirements.txt; \
+  && if [ "$INSTALL_PSYCOPG" = "yes" ] ; then \
+       pip3 install -r /requirements_py/db_psycopg/requirements.txt; \
      fi \
   \
   # Remove unnecessary packages.

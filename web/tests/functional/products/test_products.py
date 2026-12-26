@@ -153,6 +153,39 @@ class TestProducts(unittest.TestCase):
             with self.assertRaises(RequestFailed):
                 self._root_client.addProduct(product_cfg)
 
+    @unittest.skipUnless(env.get_postgresql_cfg(),
+                         "Only PostgreSQL databases are created by the server")
+    def test_add_product_creates_postgresql_database(self):
+        """
+        Test that adding a product creates its database if it doesn't exist.
+        """
+        pg_config = env.get_postgresql_cfg()
+        db_name = 'created_by_server_' + os.environ['CODECHECKER_DB_DRIVER']
+        tenv = self.test_cfg['codechecker_cfg']['check_env']
+        env.del_database(db_name, tenv)
+
+        name = convert.to_b64('created_by_server')
+        product_cfg = ProductConfiguration(
+            endpoint='created_by_server',
+            displayedName_b64=name,
+            description_b64=name,
+            connection=DatabaseConnection(
+                engine='postgresql',
+                host=pg_config['dbaddress'],
+                port=int(pg_config['dbport']),
+                username_b64=convert.to_b64(pg_config['dbusername']),
+                password_b64=convert.to_b64(tenv.get('PGPASSWORD', '')),
+                database=db_name))
+
+        self.assertTrue(self._root_client.addProduct(product_cfg))
+
+        product = self._root_client.getProducts(
+            'created_by_server', None, None, None, None)[0]
+        self.assertEqual(product.databaseStatus, DBStatus.OK)
+
+        self.assertTrue(self._root_client.removeProduct(product.id))
+        env.del_database(db_name, tenv)
+
     def test_get_product_data(self):
         """
         Test getting product configuration from server.

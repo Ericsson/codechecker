@@ -38,14 +38,14 @@ created during the image build.
 dependencies like *ldap*.
 - `INSTALL_PG8000` (default: *no*): set it to `yes` to install *pg8000*
 requirements.
-- `INSTALL_PSYCOPG2` (default: *yes*): set it to `no` to not install *psycopg2*
+- `INSTALL_PSYCOPG` (default: *yes*): set it to `no` to not install *psycopg*
 requirements.
 
 Example:
 ```bash
 docker build \
   --build-arg INSTALL_AUTH=yes \
-  --build-arg INSTALL_PSYCOPG2=yes \
+  --build-arg INSTALL_PSYCOPG=yes \
   --tag codechecker-web:latest -f web/docker/Dockerfile .
 ```
 

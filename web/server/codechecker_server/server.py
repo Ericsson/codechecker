@@ -898,17 +898,16 @@ class CCSimpleHttpServer(HTTPServer):
         """
 
         # get the database name from the database connection args
-        driver = \
-            'pysqlite' if conn.connection.engine == 'sqlite' else 'psycopg2'
-
         db_name = conn.connection.database
         if conn.connection.engine == 'sqlite' and \
                 not os.path.isabs(db_name):
             db_name = os.path.join(self.workspace_directory, db_name)
 
-        # create a tuple of database that is going to be added for comparison
+        # Create a tuple of database that is going to be added for comparison.
+        # The driver is not compared, because the stored connection strings
+        # contain the one that was in use when the product was added.
         to_add = (
-            f"{conn.connection.engine}+{driver}",
+            conn.connection.engine,
             db_name,
             conn.connection.host,
             conn.connection.port)
@@ -918,7 +917,7 @@ class CCSimpleHttpServer(HTTPServer):
             connection_string = SQLServer.resolve_sqlite_relative_path(
                 product.connection, self.workspace_directory)
             url = make_url(connection_string)
-            return url.drivername, url.database, url.host, url.port
+            return url.get_backend_name(), url.database, url.host, url.port
         # creates a list of currently connected databases
         current_connected_databases = list(map(
             to_tuple,
@@ -929,8 +928,8 @@ class CCSimpleHttpServer(HTTPServer):
 
         # the config database counts as an open database as well
         cfg_url = self.__engine.url
-        cfg_entry = (cfg_url.drivername, cfg_url.database, cfg_url.host,
-                     cfg_url.port)
+        cfg_entry = (cfg_url.get_backend_name(), cfg_url.database,
+                     cfg_url.host, cfg_url.port)
         current_connected_databases.append(cfg_entry)
 
         # True if found, False otherwise
