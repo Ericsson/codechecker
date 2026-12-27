@@ -71,8 +71,12 @@ package: package_dir_structure set_git_commit_template package_gerrit_skiplist p
 	#	Copy CodeChecker binary.
 	cp $(ROOT)/bin/CodeChecker $(CC_BUILD_BIN_DIR)
 
-	# Allow lowercase codechecker command.
-	ln -fsv $(CC_BUILD_BIN_DIR)/CodeChecker $(CC_BUILD_BIN_DIR)/codechecker
+	# Allow lowercase codechecker command. If it already exists as a regular file,
+	# the file system is case-insensitive (e.g. on macOS) and linking would
+	# replace CodeChecker with a link to itself.
+	if [ ! -f $(CC_BUILD_BIN_DIR)/codechecker ] || [ -L $(CC_BUILD_BIN_DIR)/codechecker ]; then \
+		ln -fsv $(CC_BUILD_BIN_DIR)/CodeChecker $(CC_BUILD_BIN_DIR)/codechecker; \
+	fi
 
 	# Copy license file.
 	cp $(ROOT)/LICENSE.TXT $(CC_BUILD_DIR)
