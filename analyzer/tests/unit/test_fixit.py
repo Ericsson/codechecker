@@ -39,6 +39,8 @@ def test_overlapping_groups():
     assert set(groups[0]) == {
         "a.yaml", "b.yaml", "c.yaml"
     }
+
+
 def test_multiple_diagnostics():
     from codechecker_analyzer.cli.fixit import get_replacement_files
     import os

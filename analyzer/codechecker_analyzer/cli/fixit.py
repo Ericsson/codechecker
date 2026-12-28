@@ -279,6 +279,7 @@ def list_fixits(inputs, checker_names, file_paths, interactive, reports):
               .format('\n'.join(sorted(modified_files))),
               file=sys.stderr)
 
+
 def get_replacement_files(content):
     """Collect the files that need corrections."""
     files = set()
@@ -296,6 +297,7 @@ def get_replacement_files(content):
                 path = os.path.join(build_dir, replacement['FilePath'])
                 files.add(os.path.realpath(path))
     return files
+
 
 def group_fixits(sheets):
     """Group fixit sheets that modify the same files."""
@@ -322,7 +324,6 @@ def group_fixits(sheets):
         result.append(grouped_sheets)
 
     return result
-
 
 
 def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
@@ -387,7 +388,6 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
                               encoding='utf-8', errors='ignore') as out:
                         yaml.dump(content, out)
 
-
                     sheets.append(
                             (fixit_file, get_replacement_files(content)))
 
@@ -404,7 +404,6 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
                 else:
                     groups = group_fixits(sheets)
 
-
                     batches: list[list[str]] = []
 
                     for i in range(min(jobs, len(groups))):
@@ -420,8 +419,7 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
                             apply_process(group_dir)
 
                     with ThreadPoolExecutor(max_workers=jobs) as pool:
-                        list(pool.map(apply_group, groups))
-
+                        list(pool.map(apply_group, batches))
 
     if existing_files:
         print("Updated files:\n{}".format(
