@@ -13,9 +13,12 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import cpu_count
 import yaml
 
 from codechecker_report_converter.util import get_last_mod_time
@@ -92,6 +95,11 @@ def add_arguments_to_parser(parser):
                              'any number of characters (zero or more). So if '
                              'you have /a/x.cpp and /a/y.cpp then "/a/*.cpp" '
                              'selects both.')
+    parser.add_argument('-j', '--jobs',
+                        type=int,
+                        dest="jobs",
+                        default=cpu_count(),
+                        help="Number of workers to use when applying fixits.")
 
     logger.add_verbose_arguments(parser)
     parser.set_defaults(func=main)
@@ -272,7 +280,54 @@ def list_fixits(inputs, checker_names, file_paths, interactive, reports):
               file=sys.stderr)
 
 
-def apply_fixits(inputs, checker_names, file_paths, interactive, reports):
+def get_replacement_files(content):
+    """Collect the files that need corrections."""
+    files = set()
+
+    for diagnostic in content['Diagnostics']:
+        message = diagnostic['DiagnosticMessage']
+        build_dir = diagnostic.get('BuildDirectory', '')
+
+        for replacement in message['Replacements']:
+            path = os.path.join(build_dir, replacement['FilePath'])
+            files.add(os.path.realpath(path))
+
+        for note in diagnostic.get('Notes', []):
+            for replacement in note.get('Replacements', []):
+                path = os.path.join(build_dir, replacement['FilePath'])
+                files.add(os.path.realpath(path))
+    return files
+
+
+def group_fixits(sheets):
+    """Group fixit sheets that modify the same files."""
+    groups: list[tuple[list[str], set[str]]] = []
+
+    for sheet, files in sheets:
+        new_sheets = [sheet]
+        new_files = set(files)
+        separate = []
+
+        for old_sheets, old_files in groups:
+            if new_files.intersection(old_files):
+                new_sheets.extend(old_sheets)
+                new_files.update(old_files)
+            else:
+                separate.append((old_sheets, old_files))
+
+        separate.append((new_sheets, new_files))
+        groups = separate
+
+    result = []
+
+    for grouped_sheets, files in groups:
+        result.append(grouped_sheets)
+
+    return result
+
+
+def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
+                 jobs=1):
     """
     This function applies the replacements from the .yaml files. A Clang tool
     clang-apply-replacements is used which may or may not provide
@@ -311,6 +366,7 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports):
             continue
 
         with tempfile.TemporaryDirectory() as out_dir:
+            sheets = []
             for fixit_file in os.listdir(fixit_dir):
                 with open(os.path.join(fixit_dir, fixit_file),
                           encoding='utf-8', errors='ignore') as f:
@@ -332,6 +388,9 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports):
                               encoding='utf-8', errors='ignore') as out:
                         yaml.dump(content, out)
 
+                    sheets.append(
+                            (fixit_file, get_replacement_files(content)))
+
                 if not ignore_flag:
                     apply_process(out_dir)
                     try:
@@ -340,7 +399,27 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports):
                         pass
 
             if ignore_flag:
-                apply_process(out_dir)
+                if jobs == 1 or interactive:
+                    apply_process(out_dir)
+                else:
+                    groups = group_fixits(sheets)
+
+                    batches: list[list[str]] = []
+
+                    for i in range(min(jobs, len(groups))):
+                        batches.append([])
+                    for i, group in enumerate(groups):
+                        batches[i % len(batches)].extend(group)
+
+                    def apply_group(group):
+                        with tempfile.TemporaryDirectory() as group_dir:
+                            for sheet in group:
+                                shutil.copy(sheet, group_dir)
+
+                            apply_process(group_dir)
+
+                    with ThreadPoolExecutor(max_workers=jobs) as pool:
+                        list(pool.map(apply_group, batches))
 
     if existing_files:
         print("Updated files:\n{}".format(
@@ -367,6 +446,9 @@ def main(args):
     """
 
     logger.setup_logger(args.verbose if 'verbose' in args else None)
+    if args.jobs <= 0:
+        LOG.error("Number of jobs must be greater than zero")
+        sys.exit(1)
 
     context = analyzer_context.get_context()
 
@@ -398,7 +480,7 @@ def main(args):
 
     if 'apply' in args or args.interactive:
         apply_fixits(args.input, args.checker_name, args.file,
-                     args.interactive, reports)
+                     args.interactive, reports, args.jobs)
     else:
         list_fixits(args.input, args.checker_name, args.file,
                     args.interactive, reports)
