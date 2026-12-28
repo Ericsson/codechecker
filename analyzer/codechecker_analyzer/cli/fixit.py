@@ -299,7 +299,7 @@ def get_replacement_files(content):
 
 def group_fixits(sheets):
     """Group fixit sheets that modify the same files."""
-    groups = []
+    groups: list[tuple[list[str], set[str]]] = []
 
     for sheet, files in sheets:
         new_sheets = [sheet]
@@ -318,8 +318,8 @@ def group_fixits(sheets):
 
     result = []
 
-    for sheets, files in groups:
-        result.append(sheets)
+    for grouped_sheets, files in groups:
+        result.append(grouped_sheets)
 
     return result
 
@@ -405,7 +405,7 @@ def apply_fixits(inputs, checker_names, file_paths, interactive, reports,
                     groups = group_fixits(sheets)
 
 
-                    batches = []
+                    batches: list[list[str]] = []
 
                     for i in range(min(jobs, len(groups))):
                         batches.append([])
