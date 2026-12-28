@@ -2343,13 +2343,19 @@ For example there is a ClangTidy checker which suggests using
 simple changes can be applied directy in the source code. `CodeChecker fixit`
 command handles these automatic fixes.
 
+Fixits affecting independent files can be applied in parallel.
+Fixits affecting the same files are grouped together to avoid conflicts.
+Use `-j 1` to apply fixits sequentially. Interactive mode and older
+versions of clang-apply-replacements without conflict handling support
+continue to use sequential execution.
+
 <details>
   <summary>
     <i>$ <b>CodeChecker fixit --help</b> (click to expand)</i>
   </summary>
 
 ```
-usage: CodeChecker fixit [-h] [-l]
+usage: CodeChecker fixit [-h] [-l] [-j JOBS]
                          [--checker-name [CHECKER_NAME [CHECKER_NAME...]]]
                          [--file [FILE [FILE ...]]]
                          [--verbose {info,debug,debug_analyzer}]
@@ -2385,6 +2391,8 @@ optional arguments:
                         multiple * quantifiers which matches any number of
                         characters (zero or more). So if you have /a/x.cpp and
                         /a/y.cpp then "/a/*.cpp" selects both. (default: [])
+  -j JOBS, --jobs JOBS   Number of workers to use when applying fixits.
+                        Defaults to the number of CPUs.
   --verbose {info,debug,debug_analyzer}
                         Set verbosity level.
 ```
