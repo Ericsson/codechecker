@@ -100,7 +100,7 @@ IGNORED_OPTIONS_LIST_GCC = [
     '-fno-extended-identifiers',
     '-fno-freestanding',
     '-fno-jump-table',
-    '-fno-keep-inline-dllexport'
+    '-fno-keep-inline-dllexport',
     '-fno-keep-static-consts',
     '-fno-lifetime-dse',
     '-f(no-)?printf-return-value',

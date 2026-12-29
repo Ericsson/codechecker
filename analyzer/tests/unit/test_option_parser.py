@@ -307,6 +307,19 @@ class OptionParserTest(unittest.TestCase):
         res = log_parser.parse_options(action)
         self.assertEqual(res.analyzer_options, ["-fsyntax-only"])
 
+    def test_ignore_gcc_keep_flags(self):
+        """
+        GCC keep flags unknown to clang must be ignored.
+        """
+        action = {
+            'file': 'main.cpp',
+            'command': "g++ -fno-keep-inline-dllexport "
+                       "-fno-keep-static-consts main.cpp",
+            'directory': ''}
+
+        res = log_parser.parse_options(action)
+        self.assertEqual(res.analyzer_options, [])
+
     def test_ignore_warning_flags_gcc(self):
         """-w -Werror flag should be omitted if the compiler gcc."""
 
