@@ -75,7 +75,13 @@ class Parser(BaseParser):
         if match is None:
             return [], next(it)
 
-        checker_names = match.group('checker').strip().split(",")
+        checker_names = [
+            name.strip()
+            for name in match.group('checker').strip().split(",")
+            if name.strip() and name.strip() != "-warnings-as-errors"
+        ]
+        if not checker_names:
+            return [], next(it)
         report = Report(
             get_or_create_file(
                 os.path.abspath(match.group('path')), self._file_cache),
